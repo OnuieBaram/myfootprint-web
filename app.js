@@ -47,6 +47,7 @@ const Settings = {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.masterKey(), new TextEncoder().encode(plain));
     await DB.put('kv', { iv, ct, status }, await this.keyName());
+    const me = License.user(); if (me) localStorage.removeItem('byok_deleted:' + me); // 키를 다시 넣으면 "키 지움" 표시를 푼다
   },
   /** 지도 키는 아이디(로그인한 이메일)마다 따로 둔다. 예전 공용 키는 처음 읽는 아이디의 것으로 옮긴다(앱과 같은 규칙) */
   async keyName() {
@@ -76,8 +77,11 @@ const Settings = {
   },
   async config() { if (this.memKey) return { hasKey: true, status: this.memStatus }; if (await this.usingBuiltin()) return { hasKey: true, status: this.biStatus, builtin: true }; const b = await DB.get('kv', await this.keyName()); return b ? { hasKey: true, status: b.status } : { hasKey: false, status: 'UNVERIFIED' }; },
   async setStatus(status) { if (this.memKey) { this.memStatus = status; return; } if (await this.usingBuiltin()) { this.biStatus = status; return; } const k = await this.keyName(), b = await DB.get('kv', k); if (b) { b.status = status; await DB.put('kv', b, k); } },
-  clearKey: async () => DB.del('kv', await Settings.keyName()),
-  clearKeyFor: email => DB.del('kv', 'byok:' + License.normEmail(email)),
+  /** 사용자가 지운 키는 폴더 자동 백업에 남아 있어도 되살리지 않는다(앱 SettingsStore.keyDeleted와 같은 규칙) */
+  clearKey: async () => { const k = await Settings.keyName(), me = License.user(); if (me) localStorage.setItem('byok_deleted:' + me, '1'); return DB.del('kv', k); },
+  keyDeleted: email => !!email && localStorage.getItem('byok_deleted:' + License.normEmail(email)) === '1',
+  /** 탈퇴: 키와 "키 지움" 표시를 함께 지워, 다시 가입하면 처음과 같게 한다 */
+  clearKeyFor: email => { localStorage.removeItem('byok_deleted:' + License.normEmail(email)); return DB.del('kv', 'byok:' + License.normEmail(email)); },
   audio: () => DB.get('kv', 'audio'),
   saveAudio: (file) => DB.put('kv', { blob: file, name: file.name }, 'audio'),
   clearAudio: () => DB.del('kv', 'audio'),
@@ -1870,14 +1874,15 @@ const AutoSave = {
       await DB.put('trips', { owner: me, name: t.name, createdAt: t.createdAt, points: t.points, photos: t.photos, segs, distanceM: Core.movingDistM(t.points, segs), gain: Core.elevationGain(t.points), durationMin: Core.movingMin(t.points, segs) });
     }
     let keySaved = false;
-    if (r.key && !(await Settings.config()).hasKey) { await Settings.saveKey(r.key, r.keyStatus || 'UNVERIFIED'); keySaved = true; }
+    const keyOk = !Settings.keyDeleted(me) && !(await DB.get('kv', await Settings.keyName())); // 내 키가 없을 때만(앱 기본 키는 내 키가 아님)
+    if (r.key && keyOk) { await Settings.saveKey(r.key, r.keyStatus || 'UNVERIFIED'); keySaved = true; }
     let msg = '';
     if (r.trips.length || keySaved || !quietIfNone) {
       msg = r.trips.length ? `백업에서 트립 ${r.trips.length}개, 사진 ${r.photos}장을 되살렸습니다.` : '되살릴 새 트립이 없습니다.';
       if (keySaved) msg += ' 지도 키도 되살렸습니다.';
       if (r.missing) msg += ` (읽지 못한 사진 ${r.missing}장)`;
     }
-    if (r.keyFailed && !(await Settings.config()).hasKey) msg += ' 비밀번호가 예전과 달라 지도 키는 되살리지 못했습니다.';
+    if (r.keyFailed && keyOk) msg += ' 비밀번호가 예전과 달라 지도 키는 되살리지 못했습니다.';
     if (msg) toast(msg.trim(), 7000);
     if (r.trips.length) refreshShown();
   },
