@@ -438,6 +438,18 @@
   };
 
   Core.mapHttpCode = code => code === 200 ? 'VALID' : (code === 401 || code === 403) ? 'INVALID' : code === 429 ? 'QUOTA_EXCEEDED' : 'UNVERIFIED';
+  /**
+   * 앱 기본 지도 키(앱 BuiltinMapKey와 같은 규칙). b = { token, until:'yyyy-MM-dd' }. 마지막 날 24시(한국 시간)까지 on, 그 뒤 expired.
+   * 결과 { state:'none'|'on'|'expired', key, untilText:'2027년 2월 28일', endText:'2027년 3월 1일' }
+   */
+  Core.builtinKey = function (b, now) {
+    const m = b && typeof b.until === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(b.until.trim());
+    if (!m || !Core.isAcceptableMapboxToken(b.token)) return { state: 'none' };
+    const KST = 9 * 3600000, end = Date.UTC(+m[1], +m[2] - 1, +m[3] + 1) - KST;
+    const label = ms => { const d = new Date(ms + KST); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+    const r = { untilText: label(end - 1), endText: label(end) };
+    return now < end ? { state: 'on', key: b.token, ...r } : { state: 'expired', ...r };
+  };
   Core.isAcceptableMapboxToken = k => typeof k === 'string' && k.startsWith('pk.') && k.length >= 20 && !/\s/.test(k);
 
   // ---------- 직렬화/내보내기 ----------

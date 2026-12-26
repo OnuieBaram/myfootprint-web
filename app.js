@@ -57,13 +57,25 @@ const Settings = {
   },
   // 안드로이드 앱에 내장됐을 때는 앱 설정의 키를 메모리로만 받아 쓴다(웹 저장소에 남기지 않음).
   memKey: null, memStatus: 'VALID',
+  /**
+   * 앱 기본 지도 키(Core.builtinKey). 웹은 빌드 때 만든 mapbox-builtin.js(저장소에 안 넣음)의 self.MFP_BUILTIN,
+   * 앱 안에서는 앱이 키를 mapKey()로 넘겨 주므로 안내 문구용 상태만 builtinKeyState()로 받는다.
+   */
+  builtin() {
+    if (typeof AndroidBridge !== 'undefined') { try { const s = (AndroidBridge.builtinKeyState && AndroidBridge.builtinKeyState()) || '', [st, txt] = s.split(':'); return st === 'on' ? { state: 'on', untilText: txt } : st === 'expired' ? { state: 'expired', endText: txt } : { state: 'none' }; } catch { return { state: 'none' }; } }
+    return Core.builtinKey(self.MFP_BUILTIN, Date.now());
+  },
+  biStatus: 'VALID',
+  /** 내 키가 확인(VALID)됐으면 내 키, 아니면 기한 안의 앱 기본 키(앱과 같은 순서) */
+  async usingBuiltin() { if (this.memKey) return false; const b = await DB.get('kv', await this.keyName()); return !(b && b.status === 'VALID') && this.builtin().state === 'on'; },
   async plainKey() {
     if (this.memKey) return this.memKey;
+    if (await this.usingBuiltin()) return this.builtin().key;
     const b = await DB.get('kv', await this.keyName()); if (!b) return null;
     try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.masterKey(), b.ct)); } catch { return null; }
   },
-  async config() { if (this.memKey) return { hasKey: true, status: this.memStatus }; const b = await DB.get('kv', await this.keyName()); return b ? { hasKey: true, status: b.status } : { hasKey: false, status: 'UNVERIFIED' }; },
-  async setStatus(status) { if (this.memKey) { this.memStatus = status; return; } const k = await this.keyName(), b = await DB.get('kv', k); if (b) { b.status = status; await DB.put('kv', b, k); } },
+  async config() { if (this.memKey) return { hasKey: true, status: this.memStatus }; if (await this.usingBuiltin()) return { hasKey: true, status: this.biStatus, builtin: true }; const b = await DB.get('kv', await this.keyName()); return b ? { hasKey: true, status: b.status } : { hasKey: false, status: 'UNVERIFIED' }; },
+  async setStatus(status) { if (this.memKey) { this.memStatus = status; return; } if (await this.usingBuiltin()) { this.biStatus = status; return; } const k = await this.keyName(), b = await DB.get('kv', k); if (b) { b.status = status; await DB.put('kv', b, k); } },
   clearKey: async () => DB.del('kv', await Settings.keyName()),
   clearKeyFor: email => DB.del('kv', 'byok:' + License.normEmail(email)),
   audio: () => DB.get('kv', 'audio'),
@@ -156,7 +168,7 @@ function pickCoverPhotos(photos, n = 3) {
   return Array.from({ length: n }, (_, i) => s[Math.round(i * (s.length - 1) / (n - 1))]);
 }
 /** 화면에 보이는 버전(앱 build.gradle의 versionName과 같게) */
-const APP_VERSION = '1.16';
+const APP_VERSION = '1.17';
 /** 드론이 물러날 때 전체 경로 시점까지의 얼마만큼 물러나는가(1=끝까지, 0.35=35%)와 그때의 카메라 기울기(도). 재생 설정에서 바꾼다 */
 const wideShare = () => { const v = parseFloat(localStorage.getItem('wideShare')); return isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.35; };
 // ---------- 재생 기본값(전체 설정) ----------
@@ -669,7 +681,7 @@ const Replay = {
     // Mapbox 지도 자체가 열리지 않으면(키 문제·오프라인이 아님) 이번 화면에서는 내 키를 쓰지 않고 무키 3D로 간다.
     const res = Core.resolveMap(this.byokBroken ? null : cfg, isOnline() && !this.forceOffline, this.runtimeError, { keyless: Settings.keyless, keylessFailed: this.keylessFailed });
     this.res = res;
-    let reasonText = { NO_KEY: '지도 키 없음 · 기본 모드', INVALID_KEY: '키가 유효하지 않음 · 기본 모드', QUOTA_EXCEEDED: '키 한도 초과 · 기본 모드', OFFLINE: '오프라인 · 기본 모드' }[res.reason];
+    let reasonText = { NO_KEY: Settings.builtin().state === 'expired' ? '앱 기본 지도 키 기한 끝 · 설정에서 내 Mapbox 무료 토큰을 넣어 주세요' : '지도 키 없음 · 기본 모드', INVALID_KEY: '키가 유효하지 않음 · 기본 모드', QUOTA_EXCEEDED: '키 한도 초과 · 기본 모드', OFFLINE: '오프라인 · 기본 모드' }[res.reason];
     if (res.kind === 'KEYLESS_3D' && reasonText) reasonText = reasonText.replace('기본 모드', '무키 3D로 표시');
     const t = this.trip, gain = Math.round(t.gain ?? Core.ascentM(t.points));
     root.innerHTML = `
@@ -1889,7 +1901,7 @@ const AutoSave = {
     const me = License.user(); if (!me || this.state !== 'on' || !this.root) return;
     if (this.busy) return this.kick(); this.busy = true;
     try {
-      const kv = License.kv(me), cfg = await Settings.config(), plain = kv && cfg.hasKey ? await Settings.plainKey() : null;
+      const kv = License.kv(me), cfg = await Settings.config(), plain = kv && cfg.hasKey && !cfg.builtin ? await Settings.plainKey() : null; // 앱 기본 키는 백업하지 않음(기한 뒤에 되살아나지 않게)
       const r = await FolderSync.sync(this.root, me, await Backup.mine(), kv ? { kv, plain, status: cfg.status } : null);
       localStorage.setItem(this.infoKey(me), JSON.stringify({ folder: this.root.name, trips: r.trips, at: Date.now() }));
     } catch (e) { this.fail(e); } finally { this.busy = false; }
@@ -1966,10 +1978,11 @@ async function renderSettings() {
       <p class="hint">폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별 폴더로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다. 사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다. 브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p></div>`}
     <div class="card" id="rdCard">${rdCardHtml()}</div>
     <div class="card"><h3 style="margin-top:0">3D 지도 (선택)</h3>
-      <p>키 상태: <span class="badge ${cfg.status === 'VALID' ? 'ok' : cfg.hasKey ? 'warn' : ''}">${cfg.hasKey ? cfg.status : '없음'}</span></p>
+      <p>키 상태: <span class="badge ${cfg.status === 'VALID' ? 'ok' : cfg.hasKey ? 'warn' : ''}">${cfg.builtin ? '앱 기본 키' : cfg.hasKey ? cfg.status : '없음'}</span></p>
+      ${(() => { const bi = Settings.builtin(); return cfg.builtin ? `<p id="biNote">앱 기본 지도 키 사용 중 (${bi.untilText}까지). 내 키를 넣으면 내 키를 씁니다.</p>` : !cfg.hasKey && bi.state === 'expired' ? `<p id="biNote" style="color:#c92a2a">${bi.endText}부터는 앱 기본 지도 키를 쓸 수 없습니다. Mapbox 3D 지도를 쓰려면 mapbox.com에 가입해 무료 공개 토큰(pk.…)을 발급받아 아래에 넣어 주세요.</p>` : ''; })()}
       <label>Mapbox 공개 토큰 (pk.…)</label><input type="password" id="tok" autocomplete="off" placeholder="pk.eyJ1Ijoi…">
-      <div class="row" style="margin-top:10px"><button class="primary" id="tokSave">저장 및 확인</button><button id="tokDel" ${cfg.hasKey ? '' : 'disabled'}>키 삭제</button></div>
-      <p class="hint">입력한 키는 이 브라우저에서 암호화(AES-GCM, 추출 불가 키)되어 저장되며, 지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 개발자는 키를 수집하지 않고 대신 제공하지도 않습니다.<br>
+      <div class="row" style="margin-top:10px"><button class="primary" id="tokSave">저장 및 확인</button><button id="tokDel" ${cfg.hasKey && !cfg.builtin ? '' : 'disabled'}>키 삭제</button></div>
+      <p class="hint">입력한 키는 이 브라우저에서 암호화(AES-GCM, 추출 불가 키)되어 저장되며, 지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 개발자는 입력한 키를 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.<br>
       내 키 3D 화면도 영상으로 만들 수 있습니다. 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다. 3D 지도를 쓰지 않아도 모든 기본 기능을 쓸 수 있습니다.</p></div>
     <div class="card"><h3 style="margin-top:0">배경 음악 (선택)</h3>
       <p>${au ? '선택됨: ' + esc(au.name) : '무음 (기본값)'}</p>
