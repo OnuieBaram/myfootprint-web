@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 108 108">
+  <defs>
+    <clipPath id="r"><rect width="108" height="108" rx="24"/></clipPath>
+    <!-- 하늘: 위가 진하고 아래로 밝아짐(초록 산과 구분되게) -->
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f8fdb"/><stop offset="1" stop-color="#8fd3ff"/></linearGradient>
+    <!-- 등산화 밑창 외곽(오른발, 앞코가 위). 왼발은 좌우를 뒤집어 쓴다 -->
+    <path id="soleShape" d="M1 -18 C7 -18 9.5 -12 9.5 -6 C9.5 -1 8 2 7 5 C6.5 7 7 9 7 12 C7 16 4.5 18.5 0.5 18.5 C-3.5 18.5 -6 16 -6 12 C-6 9 -4.5 7.5 -4 5 C-3.5 2.5 -8.5 0 -8.5 -6 C-8.5 -12 -5 -18 1 -18 Z"/>
+    <!-- 신발 바닥 자국: 노란 밑창 + 산 색으로 파인 홈 무늬 -->
+    <g id="sole">
+      <use href="#soleShape" xlink:href="#soleShape" fill="#ffd200"/>
+      <g fill="none" stroke="#17734a" stroke-linecap="round" stroke-linejoin="round">
+        <g stroke-width="1.7">
+          <path d="M-4.5 -13 L0.5 -10.5 L5.5 -13"/>
+          <path d="M-6.5 -8 L0.5 -5 L7.5 -8"/>
+          <path d="M-6.5 -2.5 L0.5 0.5 L7 -2.5"/>
+          <path d="M-3.5 11 L4.5 11"/>
+          <path d="M-3.5 15 L4.5 15"/>
+        </g>
+        <path d="M-4.5 6.5 L6.5 6.5" stroke-width="2.4"/>
+      </g>
+    </g>
+    <!-- 이동 트랙용 신발 자국: 바닥 무늬가 있는 밑창을 그대로 쓴다 -->
+    <use id="step" href="#sole" xlink:href="#sole"/>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="108" height="108" fill="url(#sky)"/>
+    <!-- 산: 진한 초록, 꼭대기에 눈 -->
+    <path d="M-20 108 L22 22 L40 46 L70 -2 L130 108 Z" fill="#17734a"/>
+    <path d="M58.5 18 L70 -2 L81.5 18 L76 14 L70 23 L64 14 Z" fill="#fff"/>
+    <path d="M15.5 35.5 L22 22 L28.5 35.5 L25.3 33 L22 38 L18.7 33 Z" fill="#fff"/>
+    <!-- 이동 트랙: 왼쪽 아래에서 산 중턱 오른쪽으로, 왼발·오른발이 엇갈리는 신발 바닥 자국 -->
+    <use href="#step" xlink:href="#step" transform="translate(19.0 100.8) rotate(50) scale(-0.44 0.44)"/>
+    <use href="#step" xlink:href="#step" transform="translate(36.4 95.2) rotate(50) scale(0.44 0.44)"/>
+    <use href="#step" xlink:href="#step" transform="translate(45.2 79.2) rotate(51) scale(-0.44 0.44)"/>
+    <use href="#step" xlink:href="#step" transform="translate(62.6 73.5) rotate(49) scale(0.44 0.44)"/>
+    <use href="#step" xlink:href="#step" transform="translate(70.8 57.0) rotate(48) scale(-0.44 0.44)"/>
+  </g>
+</svg>
