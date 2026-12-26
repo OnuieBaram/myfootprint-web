@@ -1447,10 +1447,13 @@ const Replay = {
       ctx.strokeStyle = '#e6a800'; ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(PX(p), PY(p)) : ctx.moveTo(PX(p), PY(p))); ctx.stroke();
       card(); // 끝 카드와 같은 내용을 왼쪽 아래에 노란 글자로
     } else {
-      // 위쪽 고도 그래프: 지나온 만큼 채워진다
+      // 위쪽 고도 그래프: 재생 화면과 같이 남은 곳은 반투명 흰색, 지나온 곳은 구간 속도 색(Core.speedColors)
       const es = pts.map(p => p.ele ?? 0), min = Math.min(...es), max = Math.max(...es, min + 1), X = k => 36 + cum[k] / (cum[cum.length - 1] || 1) * 420, Y = e => 88 - (e - min) / (max - min) * 56;
-      const area = (to, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(X(0), 90); for (let k = 0; k <= to; k++) ctx.lineTo(X(k), Y(es[k])); ctx.lineTo(X(to), 90); ctx.fill(); };
-      area(es.length - 1, 'rgba(255,255,255,.35)'); area(i, 'rgba(255,255,255,.95)');
+      const area = (a, b, color) => { if (b <= a) return; ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(X(a), 90); for (let k = a; k <= b; k++) ctx.lineTo(X(k), Y(es[k])); ctx.lineTo(X(b), 90); ctx.fill(); };
+      area(0, es.length - 1, 'rgba(255,255,255,.35)');
+      const cols = this.speedCols();
+      if (cols.length) { ctx.globalAlpha = 0.95; for (const r of Core.colorRuns(cols)) { if (r.a >= i) break; area(r.a, Math.min(r.b, i), r.c); } ctx.globalAlpha = 1; }
+      else area(0, i, 'rgba(255,255,255,.95)');
       ctx.fillStyle = '#ffd200'; ctx.fillRect(36 + fr.p * 420 - 2, 30, 4, 60);
       text('거리', 36, 116, 18); const rc = this.realCum(); text((rc[Math.min(rc.length - 1, i)] / 1000).toFixed(2) + ' km', 36, 150, 30, true); text('시간', 200, 116, 18); text(clock(this.movedMin(cur.t) * 60000), 200, 150, 30, true); text('고도', 364, 116, 18); text(Math.round(cur.ele ?? 0) + ' m', 364, 150, 30, true);
       // 사진 핀 (지나간 곳은 노란색)
