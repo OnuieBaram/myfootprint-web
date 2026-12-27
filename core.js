@@ -4,23 +4,89 @@
   const Core = {};
 
   // ---------- GPX ----------
-  Core.parseGpx = function (text) {
+  /** 시각이 있는 점만 읽는다 */
+  Core.parseGpx = text => { const r = Core.readGpx(text); return r.planned ? [] : r.pts; };
+  /**
+   * GPX를 읽는다. 시각 있는 점이 하나라도 있으면 시각 없는 점은 버린다(planned=false).
+   * 시각이 하나도 없으면 계획 경로로 보고 t 없는 점을 그대로 돌려준다(planned=true). 시각은 Core.arrangeTracks가 넣는다.
+   */
+  Core.readGpx = function (text) {
     if (/<!DOCTYPE/i.test(text)) throw new Error('DOCTYPE 금지');
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) throw new Error('GPX 파싱 실패');
-    const out = [];
+    const out = [], plain = [];
     for (const n of doc.getElementsByTagName('trkpt')) {
       const lat = parseFloat(n.getAttribute('lat')), lon = parseFloat(n.getAttribute('lon'));
       if (!isFinite(lat) || !isFinite(lon)) continue;
       const te = n.getElementsByTagName('time')[0];
       const t = te ? Date.parse(te.textContent.trim()) : NaN;
-      if (!isFinite(t)) continue; // 시간 없는 포인트는 버린다
       const ee = n.getElementsByTagName('ele')[0];
       const ele = ee ? parseFloat(ee.textContent) : NaN;
-      out.push({ t, lat, lon, ele: isFinite(ele) ? ele : null });
+      const p = { lat, lon, ele: isFinite(ele) ? ele : null };
+      if (isFinite(t)) out.push({ t, ...p }); else plain.push(p);
     }
-    return out;
+    return !out.length && plain.length > 1 ? { pts: plain, planned: true } : { pts: out, planned: false };
   };
+
+  // ---------- 계획 경로(시각 없는 GPX) ---------- 앱 PlanPath(GpxEngine.kt)와 같은 규칙
+  /** 예상 시간에 쓰는 이동 표시별 속도(km/h) */
+  Core.PLAN_KMH = { dot: 3, trek: 3, walk: 4, run: 9, bike: 16, moto: 40, ski: 20, car: 50, plane: 700 };
+  /** 걸어서 가는 종류는 오르막 600 m마다 1시간을 더한다 */
+  Core.PLAN_CLIMB = ['dot', 'trek', 'walk', 'run'];
+  /** 점 사이가 멀면 사이를 채우고(30 m 간격, 긴 경로는 전체 3000칸) 시작 시각 t0부터 예상 시각을 넣는다 */
+  Core.planTimes = function (raw, type, t0) {
+    const step = Math.max(30, Core.totalDistanceM(raw) / 3000), fine = [raw[0]];
+    for (let i = 1; i < raw.length; i++) {
+      const a = raw[i - 1], b = raw[i], n = Math.abs(b.lon - a.lon) > 180 ? 1 : Math.max(1, Math.ceil(Core.distanceM(a, b) / step));
+      for (let k = 1; k < n; k++) { const f = k / n; fine.push({ lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, ele: a.ele != null && b.ele != null ? a.ele + (b.ele - a.ele) * f : null }); }
+      fine.push(b);
+    }
+    const mps = (Core.PLAN_KMH[type] || 3) / 3.6, climb = Core.PLAN_CLIMB.includes(type); let ms = 0, last = t0;
+    return fine.map((p, i) => {
+      if (i) {
+        const q = fine[i - 1], up = climb && p.ele != null && q.ele != null ? Math.max(0, p.ele - q.ele) : 0;
+        ms += Core.distanceM(q, p) / mps * 1000 + up * 6000; last = Math.max(last + 1, t0 + Math.round(ms));
+      }
+      return { t: last, lat: p.lat, lon: p.lon, ele: p.ele };
+    });
+  };
+  /** 경로의 시작·끝 시각(점이 시간순이 아니어도). 계획 경로는 null */
+  Core.trackSpan = p => p.planned ? null : p.pts.reduce((a, q) => [Math.min(a[0], q.t), Math.max(a[1], q.t)], [Infinity, -Infinity]);
+  /** 목록에 더할 자리: 기록 시각이 더 늦은 첫 항목 앞. 시각 없는 계획 경로는 맨 뒤. starts는 항목마다 시작 시각(계획 경로는 null) */
+  Core.insertIndex = function (starts, start) { const k = start == null ? -1 : starts.findIndex(x => x != null && x > start); return k < 0 ? starts.length : k; };
+  /** 기록 시각 순서(계획 경로는 기록 뒤, 넣은 순서대로) */
+  Core.sortParts = parts => { const out = [], st = []; for (const p of parts) { const s = p.planned ? null : Core.trackSpan(p)[0], at = s == null ? out.length : Core.insertIndex(st, s); out.splice(at, 0, p); st.splice(at, 0, s); } return out; };
+  /**
+   * 목록 순서대로 이어 붙일 시각을 정한다.
+   * - 계획 경로는 앞 항목이 끝나고 1분 뒤부터. 맨 앞이면 다음 기록의 시작에 맞춰 그 앞에, 기록이 없으면 t0부터.
+   * - 기록은 시각을 그대로 둔다. 사용자가 시간과 다르게 놓았거나 앞의 계획 경로와 겹칠 때만 통째로 뒤로 옮기고 옮긴 양을 shift에 남긴다.
+   */
+  Core.arrangeTracks = function (parts, t0) {
+    const GAP = 60000; let cur = null, prevStart = null, tight = false;
+    const plan = p => Core.planTimes(p.pts, p.type, 0);
+    return parts.map((p, i) => {
+      if (p.planned) {
+        const pts = plan(p), dur = pts[pts.length - 1].t; let at;
+        if (cur != null) at = cur + GAP;
+        else {
+          const k = parts.findIndex(x => !x.planned); at = t0;
+          if (k >= 0) at = Core.trackSpan(parts[k])[0] - parts.slice(i, k).reduce((a, x) => { const q = plan(x); return a + q[q.length - 1].t + GAP; }, 0);
+        }
+        cur = at + dur; tight = true; return { ...p, pts: pts.map(q => ({ ...q, t: q.t + at })), shift: 0 };
+      }
+      const [s, e] = Core.trackSpan(p);
+      const shift = (prevStart != null && s < prevStart) || (tight && s < cur + GAP) ? cur + GAP - s : 0;
+      tight = shift !== 0; prevStart = s + shift; cur = cur == null ? e : Math.max(cur, e + shift);
+      return { ...p, pts: shift ? p.pts.map(q => ({ ...q, t: q.t + shift })) : p.pts, shift };
+    });
+  };
+  /** 이어 붙인 경로 하나의 구간 정보. plan = 예상 시각, shift = 원래 기록 시각에서 뒤로 옮긴 양(ms) */
+  Core.segOf = p => ({ t: p.pts.reduce((a, q) => Math.min(a, q.t), Infinity), type: p.type, ...(p.planned ? { plan: true } : {}), ...(p.shift ? { shift: p.shift } : {}) });
+  /** 계획 경로만 있을 때의 시작: 가져온 날 오전 9시(현지). 같은 날 가져온 같은 이름의 트립이 백업에서 겹치지 않게 1분 안에서 다르게 한다 */
+  Core.planStart = (now = Date.now()) => new Date(now).setHours(9, 0, 0, 0) + now % 60000;
+  Core.hasPlan = segs => !!segs && segs.some(s => s.plan);
+  /** 저장·백업에서 읽은 구간 하나를 정리한다 */
+  Core.cleanSeg = s => ({ t: s.t, type: Core.MOVE_KEYS.includes(s.type) ? s.type : 'trek', ...(s.plan === true ? { plan: true } : {}), ...(Number.isFinite(s.shift) && s.shift ? { shift: s.shift } : {}) });
 
   // ---------- 삼성헬스 ----------
   /** 삼성헬스 '개인 데이터 다운로드'의 *.location_data.json → 트랙 포인트. 필드: latitude, longitude, altitude, start_time(epoch ms 또는 'YYYY-MM-DD HH:mm:ss.SSS' UTC) */
@@ -402,6 +468,24 @@
     }
     return bestN > 0 ? { hours: best, basis: 'time' } : { hours: def, basis: 'default' };
   };
+  /**
+   * 트립에 사진을 놓는다. 기록 구간은 촬영 시각·좌표로(matchPhotos), 거기 맞지 않은 사진은 계획 구간에 좌표만으로 놓는다.
+   * 계획 구간의 시각은 예상이라 촬영 시각과 견주지 않는다. 시각을 옮긴 구간은 원래 기록 시각으로 되돌려 견준다. offset은 기록 구간이 없으면 null.
+   */
+  Core.placePhotos = function (photos, pts, segs, def = 9) {
+    const segAt = p => segs && segs.length ? segs[Core.segIndex(segs, p.t)] : {}, real = [], plan = [];
+    for (const p of pts) { const g = segAt(p); if (g.plan) plan.push(p); else real.push(g.shift ? { ...p, t: p.t - g.shift, shift: g.shift } : p); }
+    const moved = real.some(p => p.shift); if (moved) real.sort((a, b) => a.t - b.t);
+    /** 원래 시각 → 옮긴 시각 */
+    const back = m => { if (!moved) return m; let q = real[0]; for (const p of real) if (Math.abs(p.t - m.t) < Math.abs(q.t - m.t)) q = p; return { ...m, t: m.t + (q.shift || 0) }; };
+    const offset = real.length ? Core.guessOffsetHours(photos, real, def) : null, matched = []; let unmatched = 0, byGps = 0;
+    for (const p of photos) {
+      let r = real.length ? Core.matchPhotos([p], real, offset.hours) : null, m = r && r.matched.length ? back(r.matched[0]) : null;
+      if (!m && plan.length && p.gps) { r = Core.matchPhotos([{ ...p, localTime: null }], plan, 0); m = r.matched[0]; }
+      if (m) { matched.push(m); byGps += r.byGps; } else unmatched++;
+    }
+    return { matched: matched.sort((a, b) => a.t - b.t), unmatched, byGps, offset };
+  };
   /** 트랙에서 (lat, lon)에 가장 가까운 점 번호 */
   Core.nearestIndex = function (pts, lat, lon) {
     let best = 0, bd = Infinity; const g = { lat, lon };
@@ -576,7 +660,7 @@
       const points = (Array.isArray(t.points) ? t.points : []).filter(p => Array.isArray(p) && num(p[0]) && num(p[1]) && num(p[2]) && Math.abs(p[1]) <= 90 && Math.abs(p[2]) <= 180)
         .map(p => ({ t: p[0], lat: p[1], lon: p[2], ele: num(p[3]) ? p[3] : null }));
       const photos = (Array.isArray(t.photos) ? t.photos : []).filter(p => p && num(p.lat) && num(p.lon) && Core.backupSafeName(p.file)).map(p => ({ t: num(p.t) ? p.t : 0, lat: p.lat, lon: p.lon, file: p.file }));
-      const segs = Array.isArray(t.segs) ? t.segs.slice(0, 200).filter(s => s && num(s.t)).map(s => ({ t: s.t, type: Core.MOVE_KEYS && Core.MOVE_KEYS.includes(s.type) ? s.type : 'trek' })) : null;
+      const segs = Array.isArray(t.segs) ? t.segs.slice(0, 200).filter(s => s && num(s.t)).map(Core.cleanSeg) : null;
       return { name: String(t.name || '').trim().slice(0, 200) || '트립', createdAt: num(t.createdAt) ? t.createdAt : Date.now(), points, photos, segs: segs && segs.length ? segs : null };
     }).filter(t => t.points.length);
   };

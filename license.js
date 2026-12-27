@@ -145,9 +145,9 @@ const License = (() => {
   /** 설정 화면의 "사용 인증" 카드 */
   function mountCard(el, opts = {}) {
     const r = status();
-    el.innerHTML = `<h3 style="margin-top:0">사용 인증</h3><p>${r.ok ? `${esc(r.email)} · ${LicenseConfig.expires}까지 사용 (${r.days}일 남음)` : '로그인하지 않음'}</p>
-      <div class="row"><button id="licOut">로그아웃</button>${r.ok && opts.withdraw ? '<button id="licDel">탈퇴</button>' : ''}</div>
-      <p class="hint">이메일과 비밀번호 확인 값은 이 기기에만 저장됩니다(비밀번호는 저장하지 않음). 로그아웃하면 다시 로그인해야 하고, 다른 이메일로 로그인하면 이 기기의 다른 사람 트립은 보이지 않습니다. 비밀번호를 바꾸려면 로그아웃한 뒤 "사용 등록"에서 같은 이메일로 새 비밀번호를 정하세요. 이 버전은 ${LicenseConfig.expires}까지 쓸 수 있습니다.</p>`;
+    // 자세한 설명은 (?) 팝업(app.js HELP.account)
+    el.innerHTML = `<div class="gr"><div class="sRow" style="min-height:68px"><img src="icon.svg" alt="" width="46" height="46" style="border-radius:11px"><span class="tx">${r.ok ? `<b>${esc(r.email)}</b><small>${LicenseConfig.expires}까지 사용 (${r.days}일 남음)</small>` : '로그인하지 않음'}</span><button type="button" class="q" data-help="account" aria-label="사용 인증 도움말"></button></div>
+      <button class="sRow act" id="licOut" type="button">로그아웃</button>${r.ok && opts.withdraw ? '<button class="sRow red" id="licDel" type="button">탈퇴</button>' : ''}</div>`;
     el.querySelector('#licOut').onclick = () => { logout(); location.reload(); };
     const del = el.querySelector('#licDel');
     if (del) del.onclick = async () => {

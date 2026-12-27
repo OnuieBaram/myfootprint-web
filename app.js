@@ -106,15 +106,68 @@ const isOnline = () => navigator.onLine && !Settings.testOffline;
 
 // ---------- 탭 ----------
 function showTab(name) {
+  document.body.dataset.tab = name; document.body.classList.toggle('hasTrip', !!Replay.trip);
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('show', s.id === name));
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-  const pt = $('#pageTitle'); if (pt) pt.textContent = { trips: '트립', import: 'GPX 가져오기', record: 'GPS 기록', replay: '재생', settings: '설정' }[name] || '';
+  document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (name === 'import' ? 'trips' : name); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#pageTitle').textContent = { trips: '트립', import: '새 트립', record: '기록', replay: '재생', settings: '설정' }[name] || '';
+  $('#hdAdd').hidden = name !== 'trips'; $('#hdBack').hidden = name !== 'import';
   const cr = $('#credit'); if (cr) { cr.hidden = name !== 'trips'; const v = $('#appVer'); if (v) v.textContent = APP_VERSION; } // 만든 사람·배포 안내는 첫 페이지(트립) 맨 아래에만
   if (name !== 'replay') Replay.stop();
   if (name === 'trips') renderTrips(); if (name === 'import') renderImport(); if (name === 'record') renderRecord(); if (name === 'settings') renderSettings(); if (name === 'replay') Replay.render();
+  scrollTo(0, 0);
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
-function updateNet() { const b = $('#netBadge'); b.textContent = isOnline() ? '온라인' : '오프라인' + (Settings.testOffline ? ' (테스트)' : ''); b.className = 'badge ' + (isOnline() ? 'ok' : 'warn'); }
+/** 탭 누름. 재생은 보던 트립(없으면 가장 최근 트립)을 연다. 앱 안의 재생 화면에서는 앱이 그 탭을 연다 */
+async function goTab(name) {
+  if (window.AndroidBridge) { if (name === 'replay') return; if (Replay.recording) { toast('영상을 만드는 중입니다. 끝난 뒤에 옮겨 주세요.'); return; } if (AndroidBridge.goTab) AndroidBridge.goTab(name); return; }
+  if (name === 'replay' && !(Replay.trip && await DB.get('trips', Replay.trip.id))) { const t = (await Backup.mine()).sort((a, b) => b.createdAt - a.createdAt)[0]; if (t) await Replay.open(t.id); else Replay.trip = null; }
+  showTab(name);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => goTab(b.dataset.tab));
+$('#hdAdd').onclick = () => showTab('import'); $('#hdBack').onclick = () => showTab('trips');
+
+// ---------- 고르기 창 · 도움말 (?) ----------
+/** 아래에서 올라오는 고르기 창. items = [이름, 할 일, 'on'|'red'|''] */
+function sheetPop(title, items) {
+  const back = document.activeElement, bg = document.createElement('div'); bg.className = 'sheetPop';
+  bg.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><p>${esc(title)}</p>${items.map(([t, , c], i) => `<button type="button" data-i="${i}" class="${c || ''}">${esc(t)}</button>`).join('')}</div><div class="box"><button type="button"><b>취소</b></button></div>`;
+  const key = e => { if (e.key === 'Escape') close(); }, close = () => { bg.remove(); document.removeEventListener('keydown', key); if (back && back.isConnected) back.focus(); };
+  bg.onclick = e => { const b = e.target.closest('button'); if (e.target !== bg && !b) return; close(); if (b && b.dataset.i) items[+b.dataset.i][1](); };
+  document.addEventListener('keydown', key); (document.fullscreenElement || document.body).appendChild(bg); (bg.querySelector('.on') || bg.querySelector('button')).focus();
+}
+/** 도움말 (?) 단추와 팝업. 자세한 설명은 여기에만 두고 화면에는 짧은 이름만 보인다(앱 HelpButton과 같은 글) */
+const HELP = {
+  account: ['사용 인증', () => `<p>이메일과 비밀번호 확인 값은 이 기기에만 저장됩니다(비밀번호는 저장하지 않음).</p><p>로그아웃하면 다시 로그인해야 하고, 다른 이메일로 로그인하면 이 기기의 다른 사람 트립은 보이지 않습니다.</p><p>비밀번호를 바꾸려면 로그아웃한 뒤 "사용 등록"에서 같은 이메일로 새 비밀번호를 정하세요.</p><p>이 버전은 ${LicenseConfig.expires}까지 쓸 수 있습니다.</p>`],
+  rd: ['재생 기본 설정', () => '<p>재생 화면의 설정(⚙)과 같은 항목입니다. 여기서 바꾸면 기본값이 됩니다.</p><p>재생 화면 설정에서 "전체설정으로 적용하기"를 누르면 그 재생에 적용됩니다.</p><p>음악은 아래 "배경 음악"에서 고릅니다.</p>'],
+  sync: ['전체 설정과 맞추기', () => '<p>전체설정에 적용하기: 지금 재생 설정을 전체 설정(기본값)으로 저장합니다.</p><p>전체설정으로 적용하기: 전체 설정 값을 지금 재생에 적용합니다.</p>'],
+  len: ['재생 시간', () => '<p>1배 속도로 재생할 때 걸리는 시간입니다. "자동"은 산행 시간에 맞춰 정합니다.</p>'],
+  camMode: ['드론 위치', () => '<p>자동 연출: 다양한 각도로 바꿔 가며 보여 줍니다.<br>뒤에서 따라가기: 걷는 방향 뒤에서 봅니다.<br>선회: 주위를 천천히 돕니다.<br>위에서 내려보기: 지도처럼 봅니다.<br>직접 조작: 손으로 지도를 움직입니다.</p>'],
+  labels: ['지도 글자', () => '<p>"지명만"은 건물·가게·길 이름을 숨기고 산·마을 이름만 보여 줍니다.</p>'],
+  season: ['계절 분위기', () => '<p>위성 지도의 색감만 바꿉니다. 실제 그 계절의 사진은 아닙니다.</p>'],
+  key: ['내 Mapbox 지도 키', () => '<p>mapbox.com에서 무료로 받은 공개 토큰(pk.…)을 넣으면 Mapbox 3D 지도로 재생합니다. 넣지 않아도 모든 기본 기능을 쓸 수 있습니다.</p><p>키는 이 브라우저에 암호화(AES-GCM, 추출 불가 키)해 저장하고, 개발자는 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.</p><p>지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 내 키 3D 화면을 영상으로 만들 때 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다.</p>'],
+  keyless: ['키 없이 3D 지도', () => '<p>켜면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
+  audio: ['배경 음악', () => '<p>이 앱은 음악을 제공하지 않습니다. 선택한 음악의 사용·공유에 대한 저작권 책임은 사용자에게 있습니다.</p><p>재생 화면 설정(⚙)에서 음악의 어느 구간을 쓸지 고를 수 있습니다.</p>'],
+  backup: ['백업 파일', () => '<p>내 트립과 사진을 파일 하나(zip)로 저장합니다. 브라우저 데이터를 지우거나 다른 PC·폰으로 옮길 때 "백업 불러오기"로 되살릴 수 있고, 앱에서 만든 백업도 불러올 수 있습니다.</p><p>파일은 이 기기에만 저장되고 밖으로 보내지 않습니다. 이미 있는 트립(이름과 시작 시각이 같음)은 건너뜁니다.</p>'],
+  autosave: ['자동 백업', () => '<p>폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다.</p><p>사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다.</p><p>브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p>'],
+  offline: ['오프라인으로 간주', () => '<p>실제 네트워크를 끄지 않고도 3D 지도가 기본 2.5D로 바뀌는 동작을 확인하는 시험용 설정입니다.</p>'],
+  privacy: ['개인정보', () => '<p>트립·사진 정보는 이 브라우저의 저장소(IndexedDB)에만 저장되며 서버로 전송되지 않습니다. 3D 지도를 켠 경우에만 지도 제공업체에 지도 요청이 전송됩니다.</p>'],
+};
+const helpBtn = k => `<button type="button" class="q" data-help="${k}" aria-label="${esc(HELP[k][0])} 도움말"></button>`;
+document.addEventListener('click', e => {
+  const q = e.target.closest && e.target.closest('[data-help]'); if (!q) return; e.preventDefault(); e.stopPropagation();
+  const [title, body] = HELP[q.dataset.help], d = document.createElement('div'); d.className = 'dlgBack';
+  d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${body()}<div class="row dlgBtns"><button class="primary" type="button">확인</button></div></div>`;
+  const key = ev => { if (ev.key === 'Escape') close(); }, close = () => { d.remove(); document.removeEventListener('keydown', key); if (q.isConnected) q.focus(); };
+  d.onclick = ev => { if (ev.target === d || ev.target.closest('.dlgBtns')) close(); }; document.addEventListener('keydown', key); (document.fullscreenElement || document.body).appendChild(d); d.querySelector('button').focus();
+}, true);
+/** 묶음 목록의 한 줄들 */
+const svgI = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CHEV = '<svg class="cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const RI = { play: svgI('<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>'), time: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'), walk: svgI('<path d="M3 19l6-11 4 7 2.5-4L21 19z"/>'), cam: svgI('<path d="M4 8h4l1.5-2.5h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.4"/>'), map: svgI('<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/>'), text: svgI('<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'), sun: svgI('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>'),
+  film: svgI('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 5v14M16 5v14M4 12h16"/>'), zoom: svgI('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'), key: svgI('<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>'), note: svgI('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'), save: svgI('<path d="M12 4v11M8 11.5l4 4 4-4M5 20h14"/>'), load: svgI('<path d="M12 16V5M8 8.5l4-4 4 4M5 20h14"/>'), dir: svgI('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'), info: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), lock: svgI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>') };
+const ic = (k, gy) => `<span class="ic${gy ? ' gy' : ''}">${RI[k]}</span>`;
+const swRow = (icon, label, id, on, help) => `<label class="sRow">${icon}<span class="tx">${label}</span>${help ? helpBtn(help) : ''}<input type="checkbox" role="switch" class="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
+const actRow = (icon, label, id, o = {}) => `<button type="button" class="sRow" id="${id}"${o.off ? ' disabled' : ''}>${icon}<span class="tx">${label}</span>${o.val ? `<span class="vl">${o.val}</span>` : ''}${CHEV}</button>`;
+function updateNet() { const b = $('#netBadge'); b.textContent = isOnline() ? '온라인' : '오프라인' + (Settings.testOffline ? ' (테스트)' : ''); b.className = 'badge warn'; b.hidden = isOnline(); } // 온라인이 보통이므로 오프라인일 때만 알린다
 addEventListener('online', () => { updateNet(); }); addEventListener('offline', () => { updateNet(); });
 
 // ---------- 트립 목록 ----------
@@ -205,7 +258,7 @@ const widePitch = () => { const v = parseFloat(localStorage.getItem('widePitch')
 /** 삼성헬스는 안드로이드에서만 쓴다(윈도우·아이폰·맥 등에서는 버튼을 끈다). 앱 안의 웹 화면도 안드로이드다 */
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 /** 작은 아이콘(글자색을 따름) */
-const PENCIL_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4M14 7l3 3"/></svg>';
+const MORE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 const TRASH_SVG ='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 const SEARCH_SVG ='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
 const CLEAR_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>';
@@ -236,20 +289,19 @@ async function renderTrips() {
   const all = trips.length, shown = trips.filter(t => tripMatch(t, TRIP_Q, TRIP_Y)), card = TRIP_VIEW === 'card', filtered = !!(TRIP_Q.trim() || TRIP_Y);
   const dateLine = t => `${t.points && t.points.length ? fmtDay(t.points[0].t) + ' · ' : ''}${tripTypeLabel(t)} · 사진 ${t.photos.length}장`;
   const stats = t => `<span>${fmtKm(t.distanceM)}</span><span>${fmtDur(t.durationMin)}</span><span>상승 ${Math.round(t.gain)} m</span>`;
-  // 재생은 표지·제목을 누르면 되고, 사진은 재생 화면의 사진 카드에서 넣는다. 카드·목록에는 제목 바꾸기·삭제만(이름은 마우스를 올리면 보이고, 화면 낭독기는 aria-label로 읽음)
-  const acts = t => `<button class="icon" data-ren="${t.id}" title="제목 바꾸기" aria-label="제목 바꾸기">${PENCIL_SVG}</button><button class="icon" data-del="${t.id}" title="삭제" aria-label="삭제">${TRASH_SVG}</button>`;
+  // 재생은 표지·제목을 누르면 되고, 제목 바꾸기·삭제는 … 단추에 모은다
+  const acts = t => `<button class="icon" data-more="${t.id}" title="더 보기" aria-label="${esc(t.name)} 더 보기: 제목 바꾸기, 삭제">${MORE_SVG}</button>`;
   const years = [...new Set(trips.filter(t => t.points && t.points.length).map(t => new Date(t.points[0].t).getFullYear()))].sort((a, b) => b - a);
   if (TRIP_Y && !years.includes(+TRIP_Y)) years.unshift(+TRIP_Y);
-  $('#trips').innerHTML = `<div class="tripBar"><div class="row"><button class="primary sm" id="goImport">GPX 가져오기</button>
-      <div class="seg"><button class="sm${card ? ' on' : ''}" data-view="card">트랙 보기</button><button class="sm${card ? '' : ' on'}" data-view="list">목록 보기</button></div></div>
-      <div class="findRow"><select id="tripY" title="년도"><option value="">전체 년도</option>${years.map(y => `<option value="${y}"${+TRIP_Y === y ? ' selected' : ''}>${y}년</option>`).join('')}</select>
-      <label class="searchBox">${SEARCH_SVG}<input id="tripQ" type="text" placeholder="제목 검색" value="${esc(TRIP_Q)}" autocomplete="off"><button class="icon clr" id="tripQx" title="지우기" aria-label="지우기"${TRIP_Q ? '' : ' hidden'}>${CLEAR_SVG}</button></label></div></div>` +
-    (!all ? '<p class="hint" style="margin-top:14px">저장된 트립이 없습니다. 가져오기 탭에서 GPX 파일을 가져오세요.</p>'
+  $('#trips').innerHTML = `<div class="tripBar"><div class="findRow">
+      <label class="searchBox">${SEARCH_SVG}<input id="tripQ" type="text" placeholder="제목 검색" aria-label="제목 검색" value="${esc(TRIP_Q)}" autocomplete="off"><button class="icon clr" id="tripQx" title="지우기" aria-label="지우기"${TRIP_Q ? '' : ' hidden'}>${CLEAR_SVG}</button></label>
+      <select id="tripY" title="년도" aria-label="년도"><option value="">전체 년도</option>${years.map(y => `<option value="${y}"${+TRIP_Y === y ? ' selected' : ''}>${y}년</option>`).join('')}</select></div>
+      <div class="seg" role="group" aria-label="보기"><button class="${card ? 'on' : ''}" aria-pressed="${card}" data-view="card">트랙 보기</button><button class="${card ? '' : 'on'}" aria-pressed="${!card}" data-view="list">목록 보기</button></div></div>` +
+    (!all ? '<p class="hint" style="margin-top:14px">저장된 트립이 없습니다. 오른쪽 위 ＋를 눌러 GPX 파일로 트립을 만드세요.</p>'
       : !shown.length ? '<p class="hint" style="margin-top:14px">조건에 맞는 트립이 없습니다.</p>'
       : (filtered ? `<p class="hint" style="margin:10px 0 0">${all}개 중 ${shown.length}개</p>` : '') +
-        (card ? `<div class="list">${shown.map(t => `<div class="tcard">${cover(t)}<div class="tBody">
-        <div class="tMain" data-play="${t.id}" title="재생"><div class="tDate">${dateLine(t)}</div><div class="tTitle"><div class="tName">${esc(t.name)}</div>${acts(t)}</div>
-        <div class="tStats">${stats(t)}</div></div></div></div>`).join('')}</div>`
+        (card ? `<div class="list">${shown.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
+        <dl class="nums" data-play="${t.id}"><div><dt>거리</dt><dd>${fmtKm(t.distanceM)}</dd></div><div><dt>시간</dt><dd>${fmtDur(t.durationMin)}</dd></div><div><dt>상승</dt><dd>${Math.round(t.gain)} m</dd></div></dl></div>`).join('')}</div>`
         : `<div class="tlist">${shown.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`));
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { TRIP_VIEW = b.dataset.view; try { localStorage.setItem('tripView', TRIP_VIEW); } catch { } renderTrips(); });
   const q = $('#tripQ'); q.oninput = () => { TRIP_Q = q.value; clearTimeout(renderTrips._q); renderTrips._q = setTimeout(async () => { await renderTrips(); const n = $('#tripQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
@@ -275,10 +327,9 @@ async function renderTrips() {
     });
     s.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   });
-  $('#goImport').onclick = () => showTab('import');
   document.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await Replay.open(+b.dataset.play); showTab('replay'); });
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (!confirm('이 트립을 삭제할까요?')) return; await DB.del('trips', +b.dataset.del); renderTrips(); });
-  document.querySelectorAll('[data-ren]').forEach(b => b.onclick = async e => { e.stopPropagation(); await renameTrip(+b.dataset.ren); });
+  document.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, t = trips.find(x => x.id === id); sheetPop(t.name, [
+    ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!confirm('이 트립을 삭제할까요?')) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
 }
 // 트립 제목 바꾸기: 빈 제목·같은 제목은 저장하지 않는다. 다른 이메일의 트립은 바꾸지 않는다
 async function renameTrip(id) {
@@ -322,18 +373,19 @@ const WebRec = {
   },
   /** 기록 카드 내용 */
   show() {
-    const box = $('#recBox2'); if (!box) return; const s = this.st, on = this.watch != null, pts = s ? s.pts : [];
-    const km = (Core.totalDistanceM(pts) / 1000).toFixed(2), min = pts.length > 1 ? Math.round((pts[pts.length - 1].t - pts[0].t) / 60000) : 0;
-    if (!this.pickType) this.pickType = (s && s.type) || globalMove();
-    box.innerHTML = on ? `<p style="margin:6px 0"><b style="color:#d32f2f">● 기록 중</b> · ${km} km · ${min}분 · 위치 ${pts.length}개</p>
-        <div class="row"><button class="primary" id="wrStop" style="background:#d32f2f;border-color:#d32f2f">기록 멈춤</button></div>
-        <p class="hint">이 화면을 켜 둔 채로 두세요. 화면을 끄거나 다른 앱으로 가면 그동안은 기록되지 않습니다.</p>`
-      : s ? `<p style="margin:6px 0"><b>기록 멈춤</b> · ${km} km · ${min}분 · 위치 ${pts.length}개</p>
-        <label>트립 이름</label><input type="text" id="wrName" placeholder="비우면 날짜로">
-        <div class="row" style="margin-top:8px"><button class="primary" id="wrSave">저장하고 재생</button><button id="wrResume">이어서 기록</button><button id="wrDrop">기록 버리기</button></div>`
-      : `<div class="row" style="gap:8px;align-items:center"><span>이동 종류</span>${moveBtnHtml('wrType', this.pickType)}</div>
-        <div class="row" style="margin-top:8px"><button class="primary sm wide" id="wrStart">기록 시작</button></div>
-        <p class="hint">웹에서는 화면이 켜져 있는 동안만 기록됩니다(아이폰 사파리도 같음). 화면이 꺼져도 기록하려면 안드로이드 앱의 "GPS로 기록"을 쓰세요. 위치는 이 브라우저 안에만 저장됩니다.</p>`;
+    const box = $('#recBox2'); if (!box) return; const s = this.st, on = this.watch != null, pts = s ? s.pts : [], km = (Core.totalDistanceM(pts) / 1000).toFixed(2);
+    if (!this.pickType) this.pickType = (s && s.type) || globalMove(); clearInterval(this.tick);
+    const clock = ms => { const n = Math.max(0, Math.floor(ms / 1000)), p = v => String(v).padStart(2, '0'); return `${p(Math.floor(n / 3600))}:${p(Math.floor(n / 60) % 60)}:${p(n % 60)}`; }, last = pts[pts.length - 1];
+    const span = () => !pts.length ? 0 : (on ? Date.now() : last.t) - pts[0].t;
+    box.innerHTML = `${on || s ? '' : `<div class="gr"><div class="sRow"><span class="tx">이동 종류</span>${moveBtnHtml('wrType', this.pickType)}</div></div>`}
+      <div class="recClock"><strong id="wrClock">${clock(span())}</strong><span class="${on ? 'on' : ''}">${on ? '기록 중' : s ? '기록 멈춤' : '기록 전'}</span></div>
+      <dl class="gr nums recNums"><div><dt>거리</dt><dd>${km}<small>km</small></dd></div><div><dt>고도</dt><dd>${last && last.ele != null ? Math.round(last.ele) + '<small>m</small>' : '–'}</dd></div><div><dt>위치</dt><dd>${pts.length}<small>개</small></dd></div></dl>
+      ${on ? '<button class="recBtn stop" id="wrStop" type="button" aria-label="기록 멈춤"><i></i></button><p class="hint" style="text-align:center">이 화면을 켜 둔 채로 두세요. 화면을 끄거나 다른 앱으로 가면 그동안은 기록되지 않습니다.</p>'
+      : s ? `<div class="gr" style="margin-top:14px"><label class="sRow"><span class="vl">이름</span><input type="text" id="wrName" placeholder="비우면 날짜로"></label></div>
+        <button class="primary big" id="wrSave" type="button">저장하고 재생</button>
+        <div class="gr" style="margin-top:14px"><button class="sRow act" id="wrResume" type="button">이어서 기록</button><button class="sRow red" id="wrDrop" type="button">기록 버리기</button></div>`
+      : '<button class="recBtn" id="wrStart" type="button" aria-label="기록 시작"><i></i></button><p class="hint" style="text-align:center">화면이 켜져 있는 동안만 기록됩니다. 화면이 꺼져도 기록하려면 안드로이드 앱을 쓰세요. 위치는 이 브라우저 안에만 저장됩니다.</p>'}`;
+    if (on) this.tick = setInterval(() => { const c = $('#wrClock'); if (c) c.textContent = clock(span()); else clearInterval(this.tick); }, 1000);
     const b = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
     b('#wrStart', () => this.start(this.pickType)); b('#wrType', () => pickMoveType(this.pickType, k => { this.pickType = k; this.show(); })); b('#wrStop', () => this.stop()); b('#wrSave', () => this.save());
     b('#wrResume', () => this.start(s.type, true)); b('#wrDrop', () => { if (confirm('기록을 버릴까요?')) { this.st = null; this.show(); } });
@@ -357,48 +409,110 @@ function pickMoveType(cur, cb) {
   bg.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { close(); cb(b.dataset.mv); });
   document.addEventListener('keydown', esc_); document.body.appendChild(bg);
 }
-/** 앱 가져오기 화면과 같은 구성: 트립 이름 → 사진 → GPX → 파일마다 이동 표시(그림 팝업) → 이어 붙이기/각각. 웹에서는 삼성헬스 기능을 모두 감춘다 */
-function renderImport(report) {
-  if (!importState.types) importState.types = [];
-  const fromHealth = false, np = (importState.photos || []).length, ng = importState.gpx.length;
-  $('#import').innerHTML = `<div class="card">
-    <label>트립 이름</label><input type="text" id="imName" placeholder="예: 인왕산" value="${esc(importState.name || '')}">
-    <input type="file" id="imPhotos" accept="image/jpeg" multiple hidden>
-    <div class="row" style="margin-top:10px"><button class="sm wide" id="imPhotoBtn" type="button">사진 선택(선택 사항) (${np})</button></div>
-    <hr>
-    <input type="file" id="imGpx" accept=".gpx,application/gpx+xml,text/xml" multiple hidden>
-      <div class="row" style="margin-top:8px"><button class="sm wide" id="imGpxBtn" type="button">GPX 선택(여러 개 가능) (${ng})</button></div>
-      <div id="imFiles"></div>
-      <div class="row" style="margin-top:10px"><button class="primary sm wide" id="imGo" type="button"${ng ? '' : ' disabled'}>${ng > 1 ? '저장' : '병합하고 저장'}</button></div>
-    <p class="hint">모든 처리는 이 브라우저 안에서만 이루어지며 서버로 전송되지 않습니다.</p></div>
-    <div id="imReport"></div>`;
-  const keepName = () => { const n = $('#imName'); if (n) importState.name = n.value; };
-  $('#imName').oninput = keepName;
-  $('#imPhotoBtn').onclick = () => $('#imPhotos').click();
-  $('#imPhotos').onchange = e => { keepName(); importState.photos = [...e.target.files]; renderImport(); };
-  document.querySelectorAll('#import [data-src]').forEach(b => b.onclick = () => { if (b.disabled) return; keepName(); importState.src = b.dataset.src; renderImport(); });
-  if (fromHealth) { const onSamsung = e => listSamsung([...e.target.files]); $('#shFolder').onchange = onSamsung; $('#shFiles').onchange = onSamsung; }
-  else {
-    $('#imGpxBtn').onclick = () => $('#imGpx').click();
-    $('#imGpx').onchange = e => { keepName(); importState.gpx = [...e.target.files]; importState.types = importState.gpx.map(() => globalMove()); importState.join = true; renderImport(); };
-    // 파일마다 이동 표시(그림 팝업). 여러 개면 "하나로 이어 붙이기 / 각각 트립으로"
-    const fs = importState.gpx, box = $('#imFiles'), join = importState.join !== false;
-    box.innerHTML = !fs.length ? '' : `${fs.length > 1 ? `<div class="seg" style="margin-top:8px"><button class="sm${join ? ' on' : ''}" data-join="1" type="button">하나로 이어 붙이기</button><button class="sm${join ? '' : ' on'}" data-join="0" type="button">각각 트립으로</button></div>` : ''}
-      ${fs.map((f, i) => `<div class="row" style="margin:6px 0;gap:8px;align-items:center"><span class="grow" style="overflow-wrap:anywhere">${esc(f.name)}</span>${moveBtnHtml('imT' + i, importState.types[i] || globalMove())}</div>`).join('')}
-      ${fs.length > 1 && join ? '<p class="hint">이어 붙이면 시간순으로 이어지고, 파일 사이의 빈 시간은 재생에서 건너뜁니다.</p>' : ''}`;
-    box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { keepName(); importState.join = b.dataset.join === '1'; renderImport(); });
-    fs.forEach((_, i) => { $('#imT' + i).onclick = () => pickMoveType(importState.types[i] || globalMove(), k => { keepName(); importState.types[i] = k; renderImport(); }); });
-    $('#imGo').onclick = () => {
-      keepName(); const types = fs.map((_, i) => importState.types[i] || globalMove());
-      runImport(importState.name || '', fs, importState.photos || [], 9, [], { types, mode: importState.join === false ? 'each' : 'join' });
-    };
+/**
+ * 앱 가져오기 화면(ImportList.kt)과 같은 구성: 트립 이름 → 사진(썸네일, 계속 추가·삭제) → GPX 목록(체크·순서 바꾸기·삭제·이동 표시) → 이어 붙이기/각각.
+ * importState.gpx = [{ id, f, on, type, pts, planned, span:[시작, 끝]|null, m }], photos = [{ id, f, url|null(만드는 중)|false(못 엶) }]
+ */
+const GRIP_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+const PLUS_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+let importSeq = 0;
+const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+/** "26.12.20 09:48 ~ 10:42" (끝나는 날이 다르면 날짜도) */
+function fmtSpan([a, b]) {
+  const p2 = n => String(n).padStart(2, '0'), day = d => `${p2(d.getFullYear() % 100)}.${d.getMonth() + 1}.${d.getDate()}`, hm = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`, x = new Date(a), y = new Date(b);
+  return `${day(x)} ${hm(x)} ~ ${day(x) === day(y) ? '' : day(y) + ' '}${hm(y)}`;
+}
+const fmtMs = ms => fmtDur(ms / 60000);
+const gpxInfo = x => x.span ? `${fmtSpan(x.span)}<br>${fmtMs(x.span[1] - x.span[0])} · ${fmtKm(x.m)}`
+  : (q => `시각 없음(계획 경로)<br>예상 ${fmtMs(q[q.length - 1].t)} · ${fmtKm(x.m)}`)(Core.planTimes(x.pts, x.type, 0));
+
+/** 고른 GPX를 읽어 기록 시각 순서에 맞는 자리에 더한다. 이미 있는 파일은 건너뛰고, 읽지 못한 파일은 알려 준다 */
+async function addGpxFiles(files) {
+  const st = importState, bad = []; let dup = 0;
+  for (const f of files) {
+    if (st.gpx.some(x => sameFile(x.f, f))) { dup++; continue; }
+    try {
+      const { pts, planned } = Core.readGpx(await f.text()); if (!pts.length) throw new Error('경로 점 없음');
+      const span = Core.trackSpan({ pts, planned }), x = { id: ++importSeq, f, on: true, type: globalMove(), pts, planned, span, m: Core.totalDistanceM(planned ? pts : pts.slice().sort((a, b) => a.t - b.t)) };
+      st.gpx.splice(Core.insertIndex(st.gpx.map(y => y.span && y.span[0]), span && span[0]), 0, x);
+    } catch (e) { bad.push(`${f.name}(${e.message})`); }
   }
+  if (st === importState) renderImport();
+  const msg = [bad.length ? `읽지 못한 파일: ${bad.join(', ')}` : '', dup ? `이미 있는 파일 ${dup}개는 건너뛰었습니다.` : ''].filter(Boolean).join(' '); if (msg) toast(msg, 6000);
+}
+/** 고른 사진을 더하고 썸네일을 한 장씩 만든다(큰 사진 여러 장을 한꺼번에 펼치지 않게) */
+async function addPhotoFiles(files) {
+  const st = importState, fresh = files.filter((f, i) => !st.photos.some(x => sameFile(x.f, f)) && files.findIndex(g => sameFile(g, f)) === i).map(f => ({ id: ++importSeq, f, url: null }));
+  st.photos.push(...fresh); renderImport();
+  if (fresh.length < files.length) toast(`이미 있는 사진 ${files.length - fresh.length}장은 건너뛰었습니다.`);
+  for (const p of fresh) {
+    if (st !== importState) return; if (!st.photos.includes(p)) continue;
+    try {
+      const b = await createImageBitmap(p.f, { resizeWidth: 240, resizeQuality: 'medium' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); b.close();
+      p.url = c.toDataURL('image/jpeg', 0.8);
+    } catch { p.url = false; }
+    const el = document.querySelector(`[data-ph="${p.id}"] .th`); if (el) el.outerHTML = photoThumbHtml(p);
+  }
+}
+const photoThumbHtml = p => p.url ? `<img class="th" src="${p.url}" alt="${esc(p.f.name)}">` : `<span class="th">${p.url === false ? '미리보기 없음' : ''}</span>`;
+
+function renderImport(report) {
+  const st = importState, fs = st.gpx, ph = st.photos, on = fs.filter(x => x.on), join = st.join !== false;
+  const starts = on.filter(x => x.span).map(x => x.span[0]), mixed = starts.some((t, i) => i && t < starts[i - 1]);
+  $('#import').innerHTML = `<div class="gr"><label class="sRow"><span class="vl">이름</span><input type="text" id="imName" placeholder="예: 인왕산" value="${esc(st.name || '')}"></label></div>
+    <div class="gh">사진${ph.length ? ` ${ph.length}장` : ''}</div>
+    <div class="gr"><input type="file" id="imPhotos" accept="image/jpeg" multiple hidden>
+      ${ph.length ? `<div class="imPhotos">${ph.map(p => `<div class="imPh" data-ph="${p.id}">${photoThumbHtml(p)}<button type="button" data-phx="${p.id}" title="사진 빼기" aria-label="${esc(p.f.name)} 빼기"></button></div>`).join('')}</div>` : ''}
+      <button class="addBtn" id="imPhotoBtn" type="button">${PLUS_SVG}사진추가</button></div>
+    <div class="gh">GPX 파일${fs.length ? ` ${fs.length}개` : ''}</div>
+    <div class="gr"><input type="file" id="imGpx" accept=".gpx,application/gpx+xml,text/xml" multiple hidden>
+      <div id="imFiles">${fs.map(x => `<div class="gpxRow${x.on ? '' : ' off'}" data-id="${x.id}">
+        <button class="icon grip" type="button" title="끌어서 순서 바꾸기(키보드 ↑↓)" aria-label="${esc(x.f.name)} 순서 바꾸기">${GRIP_SVG}</button>
+        <input type="checkbox" ${x.on ? 'checked' : ''} aria-label="${esc(x.f.name)} 넣기">
+        <div class="gx"><b>${esc(x.f.name)}</b><span>${gpxInfo(x)}</span></div>
+        ${moveBtnHtml('imT' + x.id, x.type)}
+        <button class="icon del" type="button" title="목록에서 빼기" aria-label="${esc(x.f.name)} 빼기">${TRASH_SVG}</button></div>`).join('')}</div>
+      <button class="addBtn" id="imGpxBtn" type="button">${PLUS_SVG}GPX 파일 추가</button></div>
+    ${on.length > 1 ? `<div class="seg" style="margin-top:14px" role="group" aria-label="저장 방법"><button class="${join ? 'on' : ''}" aria-pressed="${join}" data-join="1" type="button">하나로 이어 붙이기</button><button class="${join ? '' : 'on'}" aria-pressed="${!join}" data-join="0" type="button">각각 트립으로</button></div>` : ''}
+    ${on.length > 1 && join ? `<p class="gf">목록 순서대로 이어지고, 파일 사이의 빈 시간은 재생에서 건너뜁니다.${mixed ? ' 기록 시간과 순서가 다른 파일은 시각을 뒤로 옮겨 잇습니다(사진은 원래 촬영 시각으로 맞춤).' : ''}</p>` : ''}
+    <button class="primary big" id="imGo" type="button"${on.length ? '' : ' disabled'}>트립 만들기</button>
+    <p class="gf">모든 처리는 이 브라우저 안에서만 이루어지며 서버로 전송되지 않습니다.</p>
+    <div id="imReport" style="margin-top:14px"></div>`;
+  $('#imName').oninput = e => { st.name = e.target.value; };
+  $('#imPhotoBtn').onclick = () => $('#imPhotos').click(); $('#imPhotos').onchange = e => addPhotoFiles([...e.target.files]);
+  $('#imGpxBtn').onclick = () => $('#imGpx').click(); $('#imGpx').onchange = e => addGpxFiles([...e.target.files]);
+  document.querySelectorAll('#import [data-phx]').forEach(b => b.onclick = () => { st.photos = st.photos.filter(p => p.id !== +b.dataset.phx); renderImport(); });
+  document.querySelectorAll('#import [data-join]').forEach(b => b.onclick = () => { st.join = b.dataset.join === '1'; renderImport(); });
+  document.querySelectorAll('#imFiles .gpxRow').forEach(row => {
+    const x = fs.find(y => y.id === +row.dataset.id);
+    row.querySelector('input').onchange = e => { x.on = e.target.checked; renderImport(); };
+    row.querySelector('.del').onclick = () => { st.gpx = fs.filter(y => y !== x); renderImport(); };
+    row.querySelector('.moveBtn').onclick = () => pickMoveType(x.type, k => { x.type = k; renderImport(); });
+    dragRow(row, row.querySelector('.grip'), to => { const from = fs.indexOf(x); if (to === from || to < 0 || to >= fs.length) return; fs.splice(from, 1); fs.splice(to, 0, x); renderImport(); const g = document.querySelector(`.gpxRow[data-id="${x.id}"] .grip`); if (g) g.focus(); });
+  });
+  $('#imGo').onclick = () => runImport(st.name || '', on.map(x => x.f), ph.map(p => p.f), 9, [], { types: on.map(x => x.type), mode: join ? 'join' : 'each', ordered: true });
   if (report) $('#imReport').innerHTML = report;
+}
+/** 손잡이를 끌어 줄을 위아래로 옮긴다(마우스·터치 같게). 놓으면 move(새 자리). 키보드는 ↑↓ */
+function dragRow(row, grip, move) {
+  const rows = () => [...row.parentNode.children];
+  grip.onkeydown = e => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); move(rows().indexOf(row) + d); } };
+  grip.onpointerdown = e => {
+    if (e.button) return; e.preventDefault(); grip.focus(); grip.setPointerCapture(e.pointerId);
+    const list = rows(), from = list.indexOf(row), box = list.map(r => r.getBoundingClientRect()), h = box[from].height, y0 = e.clientY + scrollY; let to = from; row.classList.add('drag');
+    grip.onpointermove = ev => {
+      const dy = ev.clientY + scrollY - y0, mid = box[from].top + h / 2 + dy; row.style.transform = `translateY(${dy}px)`;
+      to = box.filter((b, i) => i !== from && b.top + b.height / 2 < mid).length;
+      list.forEach((r, i) => { if (i !== from) r.style.transform = i > from && i <= to ? `translateY(${-h}px)` : i < from && i >= to ? `translateY(${h}px)` : ''; });
+    };
+    const end = ok => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; list.forEach(r => { r.style.transform = ''; }); row.classList.remove('drag'); if (ok) move(to); };
+    grip.onpointerup = () => end(true); grip.onpointercancel = () => end(false);
+  };
 }
 
 /** 앱 "GPS 기록" 화면과 같은 별도 페이지 */
 function renderRecord() {
-  $('#record').innerHTML = `<div class="card"><div id="recBox2"></div></div>`;
+  $('#record').innerHTML = '<div id="recBox2"></div>';
   WebRec.show();
 }
 /** sample-data.js(base64 내장)에서 File 객체를 만든다 — 서버/fetch 없이 file:// 에서도 동작. */
@@ -443,7 +557,8 @@ function sampleCard(label, n) {
 
 /**
  * GPX(와 삼성헬스 기록)를 트립으로 저장한다.
- * opt.mode: 'join'(기본) = 시간순으로 이어 트립 하나, 'each' = 파일마다 트립 하나.
+ * opt.mode: 'join'(기본) = 이어 붙여 트립 하나(opt.ordered면 준 순서대로, 아니면 기록 시각 순서), 'each' = 파일마다 트립 하나.
+ * 시각이 하나도 없는 GPX는 계획 경로로 보고 예상 시각을 넣는다(구간에 plan: true).
  * opt.types: 파일마다 이동 표시. 트립에는 구간 segs=[{t: 시작 시각, type}]로 남는다(구간 사이 빈 시간은 재생에서 건너뜀).
  */
 async function runImport(name, gpxFiles, photoFiles, offsetHours, preTracks = [], opt = {}) {
@@ -452,10 +567,11 @@ async function runImport(name, gpxFiles, photoFiles, offsetHours, preTracks = []
   const tracks = preTracks.map(pts => ({ pts, type: globalMove(), label: '삼성헬스 기록' }));
   for (let i = 0; i < gpxFiles.length; i++) {
     const f = gpxFiles[i];
-    try { const pts = Core.parseGpx(await f.text()); if (!pts.length) throw new Error('시간 있는 점 없음'); tracks.push({ pts, type: (opt.types && opt.types[i]) || globalMove(), label: f.name.replace(/\.gpx$/i, '') }); lines.push(`✔ ${esc(f.name)}: ${pts.length}점`); }
+    try { const { pts, planned } = Core.readGpx(await f.text()); if (!pts.length) throw new Error('경로 점 없음'); tracks.push({ pts, planned, type: (opt.types && opt.types[i]) || globalMove(), label: f.name.replace(/\.gpx$/i, '') }); lines.push(`✔ ${esc(f.name)}: ${pts.length}점${planned ? ' · 시각이 없어 예상 시간으로 넣음(계획 경로)' : ''}`); }
     catch (e) { gpxFailed++; lines.push(`✘ ${esc(f.name)}: 읽지 못함 (${esc(e.message)})`); }
   }
   if (!tracks.length) { renderImport(`<div class="card">유효한 GPX 포인트가 없습니다.<br>${lines.join('<br>')}</div>`); return; }
+  if (!opt.ordered) tracks.splice(0, tracks.length, ...Core.sortParts(tracks));
   const exif = []; let unreadable = 0;
   for (const f of photoFiles) {
     const m = await readPhotoMeta(f);
@@ -467,13 +583,14 @@ async function runImport(name, gpxFiles, photoFiles, offsetHours, preTracks = []
     : [{ name: base || (tracks.length === 1 && tracks[0].label) || '트립', parts: tracks }];
   const saved = [];
   for (const g of groups) {
+    g.parts = Core.arrangeTracks(g.parts, Core.planStart(Date.now() + saved.length));
     const merged = Core.mergeTracks(g.parts.map(p => p.pts)); if (!merged.length) continue;
     const pts = Core.downsample(Core.smoothElevation(merged), 4000);
-    const segs = g.parts.map(p => ({ t: p.pts.reduce((a, q) => Math.min(a, q.t), Infinity), type: p.type })).sort((a, b) => a.t - b.t);
-    const off = Core.guessOffsetHours(exif, pts, offsetHours), m = Core.matchPhotos(exif, pts, off.hours);
+    const segs = g.parts.map(Core.segOf).sort((a, b) => a.t - b.t);
+    const m = Core.placePhotos(exif, pts, segs, offsetHours);
     const distanceM = Core.movingDistM(pts, segs), gain = Core.elevationGain(pts), durationMin = Core.movingMin(pts, segs);
     const id = await DB.put('trips', { owner: License.user(), name: g.name, createdAt: Date.now(), points: pts, photos: m.matched, segs, distanceM, gain, durationMin });
-    saved.push({ id, name: g.name, pts: pts.length, distanceM, durationMin, gain, matched: m.matched.length, unmatched: m.unmatched, off: exif.length ? off : null, types: segs.map(s => moveName(s.type)).join(' → ') });
+    saved.push({ id, name: g.name, pts: pts.length, distanceM, durationMin, gain, matched: m.matched.length, unmatched: m.unmatched, off: exif.length ? m.offset : null, types: segs.map(s => moveName(s.type) + (s.plan ? '(계획)' : '')).join(' → ') });
   }
   importState = { gpx: [], photos: [] };
   const rep = `<div class="card"><b>저장 완료 · 트립 ${saved.length}개</b><div class="hint" style="margin-top:6px">${lines.join('<br>')}</div><hr>
@@ -505,7 +622,7 @@ async function listSamsung(files) {
     const sel = [...box.querySelectorAll('[data-sh]:checked')].map(c => found[+c.dataset.sh].pts);
     if (!sel.length) { toast('가져올 기록을 선택하세요.'); return; }
     const first = Math.min(...sel.map(p => p[0].t));
-    runImport($('#imName').value || '삼성헬스 ' + new Date(first).toLocaleDateString('ko-KR'), [], importState.photos, 9, sel);
+    runImport($('#imName').value || '삼성헬스 ' + new Date(first).toLocaleDateString('ko-KR'), [], importState.photos.map(p => p.f), 9, sel);
   };
 }
 
@@ -518,7 +635,7 @@ const moveName = k => (MOVE_TYPES.find(m => m[0] === k) || MOVE_TYPES[0])[1];
 /** 구간 정보가 없는 트립이 쓰는 기본 이동 표시(재생 설정에서 고른 값) */
 const globalMove = () => { const v = localStorage.getItem('moveType'); return MOVE_TYPES.some(m => m[0] === v) ? v : 'dot'; }; // 기본은 아이콘 없음
 /** 트립의 유형 글자: 구간마다 다르면 "자동차 · 트레킹"처럼 잇는다 */
-const tripTypeLabel = t => (t.segs && t.segs.length ? [...new Set(t.segs.map(s => s.type))] : [globalMove()]).map(moveName).join(' · ');
+const tripTypeLabel = t => (t.segs && t.segs.length ? [...new Set(t.segs.map(s => s.type))] : [globalMove()]).map(moveName).join(' · ') + (Core.hasPlan(t.segs) ? ' · 계획 경로' : '');
 const loadImgs = src => [0, 1, 2].map(f => { const im = new Image(); im.src = src(f); return im; });
 const MOVE_SPR = {}; MOVE_TYPES.forEach(([k]) => { if (k !== 'trek' && k !== 'dot') MOVE_SPR[k] = loadImgs(f => `sprites/${k}${f}.png`); });
 /**
@@ -568,7 +685,7 @@ document.addEventListener('visibilitychange', wakeShown);
 /** 지금 만드는 영상의 크기(px). 녹화를 시작할 때 Settings.video.orient로 정한다 */
 let VW = 1280, VH = 720;
 /** 영상 만드는 동안 재생 조작을 잠근다 */
-const LOCK_UI = v => ['#play', '#seek', '#gearBtn'].forEach(s => { const e = $(s); if (e) e.disabled = v; });
+const LOCK_UI = v => ['#play', '#seek', '#gearBtn', '#spdBtn'].forEach(s => { const e = $(s); if (e) e.disabled = v; });
 const CAM_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4h6l1.6 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.4zm3 4.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>';
 const FILM_SVG ='<svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v2h2V7zm12 0v2h2V7zM5 11v2h2v-2zm12 0v2h2v-2zM5 15v2h2v-2zm12 0v2h2v-2zM10 8.5v7l5-3.5z"/></svg>';
 const PLAY_SVG ='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE_SVG = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>', FS_SVG = '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
@@ -612,14 +729,13 @@ function drawProfile(canvas, trip, progress, cols) {
   const ctx = canvas.getContext('2d'), [w, h] = fitCanvas(canvas, devicePixelRatio);
   ctx.clearRect(0, 0, w, h); const es = trip.points.map(p => p.ele ?? 0), min = Math.min(...es), max = Math.max(...es, min + 1);
   const X = i => i / (es.length - 1) * w, Y = e => h - 6 - (e - min) / (max - min) * (h - 14);
-  // 지도 위에 얹는 투명 그래프: 남은 구간은 반투명 흰색, 지나온 구간은 구간 속도 색(cols가 없으면 노란색)
-  ctx.beginPath(); ctx.moveTo(0, h); es.forEach((e, i) => ctx.lineTo(X(i), Y(e))); ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,.38)'; ctx.fill();
+  // 시트(흰 바탕) 위 그래프: 남은 구간은 옅은 초록, 지나온 구간은 구간 속도 색(cols가 없으면 노란색)
+  ctx.beginPath(); ctx.moveTo(0, h); es.forEach((e, i) => ctx.lineTo(X(i), Y(e))); ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = 'rgba(47,107,69,.16)'; ctx.fill();
   const cur = Math.floor(progress * (es.length - 1));
   const fill = (a, b, c) => { if (b <= a) return; ctx.beginPath(); ctx.moveTo(X(a), h); for (let i = a; i <= b; i++) ctx.lineTo(X(i), Y(es[i])); ctx.lineTo(X(b), h); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
   if (cols && cols.length) { ctx.globalAlpha = 0.95; for (const r of Core.colorRuns(cols)) { if (r.a >= cur) break; fill(r.a, Math.min(r.b, cur), r.c); } ctx.globalAlpha = 1; }
   else fill(0, cur, 'rgba(255,210,0,.92)');
-  ctx.fillStyle = '#fff'; ctx.fillRect(X(cur) - devicePixelRatio, 0, 2 * devicePixelRatio, h);
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 4; ctx.font = `bold ${12 * devicePixelRatio}px sans-serif`; ctx.textAlign = X(cur) > w - 70 * devicePixelRatio ? 'right' : 'left'; ctx.fillText(`${Math.round(es[cur])} m`, X(cur) + (ctx.textAlign === 'left' ? 6 : -6) * devicePixelRatio, 14 * devicePixelRatio); ctx.restore();
+  ctx.fillStyle = '#1c1c1e'; ctx.fillRect(Math.min(w - 2 * devicePixelRatio, X(cur)), 0, 2 * devicePixelRatio, h);
 }
 
 /** 작은 경로 지도(위에서 본 평면). 재생 화면 기록 패널과 트립 목록 썸네일에 쓴다. progress가 있으면 지나온 구간과 현재 위치를 표시 */
@@ -690,24 +806,25 @@ const Replay = {
     const t = this.trip, gain = Math.round(t.gain ?? Core.ascentM(t.points));
     root.innerHTML = `
       <div class="viewer">
-      <div id="mapwrap"><canvas id="cv"></canvas><div id="map3d" style="display:none"></div>
+      <div id="stage"><div id="mapwrap"><canvas id="cv"></canvas><div id="map3d" style="display:none"></div>
         <div id="pins"></div><div id="mover">${this.moveHtml()}</div>
-        <canvas id="prof"></canvas>
-        <div id="statOverlay"><canvas id="mini"></canvas>
-          <div class="st"><span><i>⟷</i>거리</span><b>${fmtKm(t.distanceM)}</b></div>
-          <div class="st"><span><i>◷</i>시간</span><b>${fmtDur(t.durationMin)}</b></div>
-          <div class="st"><span><i>▲</i>고도차</span><b>${gain} m</b></div></div>
+        <canvas id="mini"></canvas>
         <div id="introCard"><h2>${esc(t.name)}</h2><div class="d">${fmtDay(t.points[0].t)} · ${this.moveLabel()}</div>
           <div class="sum"><div><span>거리</span>${fmtKm(t.distanceM)}</div><div><span>시간</span>${fmtDur(t.durationMin)}</div><div><span>누적 상승</span>${gain} m</div><div><span>사진</span>${t.photos.length}장</div></div></div>
         <div id="endCard"><h2>${esc(t.name)}</h2><div class="d">${fmtDay(t.points[0].t)} · ${this.moveLabel()}</div>
           <div class="sum"><div><span>거리</span>${fmtKm(t.distanceM)}</div><div><span>시간</span>${fmtDur(t.durationMin)}</div><div><span>누적 상승</span>${gain} m</div><div><span>사진</span>${t.photos.length}장</div></div></div>
         <div id="photoOverlay"><img><div></div></div>
-        <button id="gearBtn" class="ovBtn" title="설정">${GEAR_SVG}</button>
+        <div class="mapTop"><button id="mapBack" class="ovBtn" type="button" title="트립 목록" aria-label="트립 목록으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b>${esc(t.name)}</b>
+          <button id="fsBtn" class="ovBtn" type="button" title="전체화면 (Esc로 나가기)" aria-label="전체화면">${FS_SVG}</button><button id="gearBtn" class="ovBtn" type="button" title="재생 설정" aria-label="재생 설정">${GEAR_SVG}</button></div>
         <div id="setPanel">${this.panelHtml(res, reasonText)}</div>
-        <div id="bottomBar"><button id="play" class="ovBtn" title="재생 / 일시정지">${this.playing ? PAUSE_SVG : PLAY_SVG}</button>
-          <div class="seekBox"><input type="range" id="seek" min="0" max="1000" value="${Math.round(this.progress * 1000)}"></div>
-          <span id="clock"></span><button id="vidBtn" class="ovBtn" title="동영상 만들기">${FILM_SVG}</button><button id="fsBtn" class="ovBtn" title="전체화면 (Esc로 나가기)">${FS_SVG}</button></div>
       </div>
+      <div class="sheet"><dl class="nums"><div><dt>거리</dt><dd id="nKm"></dd></div><div><dt>시간</dt><dd id="nMin"></dd></div><div><dt>고도</dt><dd id="nEle"></dd></div></dl>
+        <canvas id="prof"></canvas>
+        <input type="range" id="seek" min="0" max="1000" value="${Math.round(this.progress * 1000)}" aria-label="재생 위치">
+        <div class="pc"><button id="phBtn" type="button" title="사진추가" aria-label="사진추가">${RI.cam}</button><button id="vidBtn" type="button" title="동영상 만들기" aria-label="동영상 만들기">${RI.film}</button>
+          <button id="play" type="button" title="재생 / 일시정지" aria-label="재생 / 일시정지">${this.playing ? PAUSE_SVG : PLAY_SVG}</button>
+          <button id="spdBtn" type="button" title="재생 속도" aria-label="재생 속도">1배</button><button id="shareBtn" type="button" title="공유" aria-label="공유">${svgI('<path d="M12 15V4M8 7.5L12 4l4 3.5M6 11H5v9h14v-9h-1"/>')}</button></div>
+        <div id="strip"></div></div></div>
       <div id="timeline"></div>
       <div id="phEdit" class="card phEdit"></div>
       <div class="vInfo"><div class="avatar"><img src="icon.svg" alt="" width="40" height="40"></div>
@@ -722,21 +839,23 @@ const Replay = {
     this.bindPanel();
     // 평소에는 적당한 크기로 보이고, 사용자가 누를 때만 전체화면으로 키운다. 전체화면 API가 없는 브라우저(아이폰 사파리 등)는 화면 가득 채우기로 대신한다.
     $('#fsBtn').onclick = () => {
-      const wrap = $('#mapwrap');
+      const wrap = $('#stage');
       if (document.fullscreenElement) document.exitFullscreen();
       else if (wrap.classList.contains('fsFake')) wrap.classList.remove('fsFake');
       else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => wrap.classList.add('fsFake'));
       else wrap.classList.add('fsFake');
       setTimeout(() => { if (this.map3d) this.map3d.resize(); this.paint(); }, 120);
     };
-    this.fitEmbed();
-    if (!this._fsHook) { this._fsHook = true; window.addEventListener('resize', () => { if (this.fitEmbed() && this.map3d) this.map3d.resize(); }); document.addEventListener('fullscreenchange', () => setTimeout(() => { if (this.map3d) this.map3d.resize(); this.paint(); }, 120));
-      document.addEventListener('keydown', e => { const w = $('#mapwrap'); if (e.key === 'Escape' && w && w.classList.contains('fsFake')) $('#fsBtn').click(); }); }
+    if (!this._fsHook) { this._fsHook = true; window.addEventListener('resize', () => { if (this.map3d) this.map3d.resize(); if (this.trip) this.paint(); }); document.addEventListener('fullscreenchange', () => setTimeout(() => { if (this.map3d) this.map3d.resize(); this.paint(); }, 120));
+      document.addEventListener('keydown', e => { const w = $('#stage'); if (e.key === 'Escape' && w && w.classList.contains('fsFake')) $('#fsBtn').click(); }); }
     // 재생 화면 아래 '동영상 만들기' 칸으로 내려간다(앱에서는 재생 화면이 화면을 꽉 채워 이 버튼으로 찾아간다)
-    $('#vidBtn').onclick = () => { const ex = $('.exports'); ex.scrollIntoView({ behavior: 'smooth', block: 'start' }); ex.classList.add('flash'); setTimeout(() => ex.classList.remove('flash'), 1200); };
+    const goto = sel => { const ex = $(sel); if (document.fullscreenElement || $('#stage').classList.contains('fsFake')) $('#fsBtn').click(); ex.scrollIntoView({ behavior: 'smooth', block: 'start' }); ex.classList.add('flash'); setTimeout(() => ex.classList.remove('flash'), 1200); };
+    $('#vidBtn').onclick = $('#shareBtn').onclick = () => goto('.exports'); $('#phBtn').onclick = () => goto('#phEdit');
+    $('#mapBack').onclick = () => goTab('trips');
+    $('#spdBtn').onclick = () => sheetPop('재생 속도', [0.25, 0.5, 0.75, 1, 2, 4, 8].map(v => [v + '배', () => { const o = $('#oSpeed'); o.value = v; o.dispatchEvent(new Event('change')); }, v === this.speed ? 'on' : '']));
     $('#shPkg').onclick = () => this.exportPackage(false); $('#shDir').onclick = () => this.exportPackage(true); $('#shGpx').onclick = () => this.download(new Blob([Core.writeGpx(this.trip.name, this.trip.points)], { type: 'application/gpx+xml' }), this.safe() + '.gpx');
     await this.setupMap(res); if (this.res !== res) return; // 지도 실패로 다시 그려진 경우
-    this.buildPhotoUi(); this.buildPhotoEdit(); this.renderRecBox(res); if (this.fitEmbed() && this.map3d) this.map3d.resize(); this.paint();
+    this.buildPhotoUi(); this.buildPhotoEdit(); this.renderRecBox(res); if (this.map3d) this.map3d.resize(); this.paint();
   },
 
   /** 설정 아이콘을 누르면 열리는 재생 옵션 패널 */
@@ -765,14 +884,13 @@ const Replay = {
       ${sel('oPhotoSec', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']], o.photoSec)}
       <div class="grp">음악</div>
       <div class="row" style="margin-top:6px"><label class="btn">고르기<input type="file" id="pMusic" accept="audio/*" hidden></label><span class="grow" id="pMusicName">음악 없음</span><button id="pMusicDel" hidden style="padding:4px 12px;font-size:12px">빼기</button></div><div id="pMusicRange"></div>
-      <div class="grp">전체 설정과 맞추기</div>
+      <div class="grp">전체 설정과 맞추기${helpBtn('sync')}</div>
       <div class="row" style="margin-top:6px"><button id="toGlobal">전체설정에 적용하기</button><button id="fromGlobal">전체설정으로 적용하기</button></div>
-      <p class="hint">앞: 지금 재생 설정을 전체 설정(기본값)으로 저장 · 뒤: 전체 설정 값을 지금 재생에 적용</p>
       <p class="hint">${mapName}${reasonText ? ' · ' + reasonText : ''}<br>지도 출처: ${esc(mapCredit(res))}</p>`;
   },
   bindPanel() {
     const on = (id, fn) => { const e = $(id); if (e) e.onchange = fn; };
-    on('#oSpeed', e => { this.speed = +e.target.value; });
+    on('#oSpeed', e => { this.speed = +e.target.value; this.paint(); });
     on('#oLen', e => localStorage.setItem('liveLen', e.target.value));
     on('#oMove', async e => { // 구간 정보가 있는 트립은 그 트립에, 없으면 기본값으로 저장
       const t = this.trip; if (t.segs && t.segs.length === 1) { t.segs[0].type = e.target.value; await this.saveSegs(); } else { localStorage.setItem('moveType', e.target.value); this.saveSegs(); }
@@ -981,9 +1099,11 @@ const Replay = {
       if (m._overHook !== this) { m._overHook = this; m.on('render', () => { if (this.map3d === m) this.placeOverlay(); }); }
     } else if (mv) mv.style.display = 'none';
     const cols = this.speedCols(), prof = $('#prof'); if (prof) drawProfile(prof, t, p, cols);
+    const rc = this.realCum(), pi = Math.floor(p * (n - 1)), put = (id, h) => { const e = $(id); if (e && e.innerHTML !== h) e.innerHTML = h; };
+    put('#nKm', `${(rc[pi] / 1000).toFixed(2)}<small> / ${fmtKm(t.distanceM)}</small>`); put('#nMin', `${Math.round(this.movedMin(cur.t))}<small> / ${fmtDur(t.durationMin)}</small>`); put('#nEle', cur.ele == null ? '–' : `${Math.round(cur.ele)}<small> m</small>`); put('#spdBtn', this.speed + '배');
     const seek = $('#seek'); if (seek && document.activeElement !== seek) seek.value = Math.round(p * 1000);
     if (seek) this.paintSeek(seek, p);
-    const clock = $('#clock'); if (clock) clock.textContent = `${Math.round(this.movedMin(cur.t))}분 / ${Math.round(t.durationMin)}분`;
+    document.querySelectorAll('#strip button').forEach(el => el.classList.toggle('done', !!this.shown[+el.dataset.k]));
     document.querySelectorAll('#timeline .shots button').forEach(el => el.classList.toggle('done', !!this.shown[+el.dataset.k]));
     document.querySelectorAll('#timeline .grp').forEach(el => { const g = this.tlGroups && this.tlGroups[+el.dataset.g]; el.classList.toggle('done', !!(g && this.shown[g[0]])); });
     const ic = $('#introCard'); if (ic) ic.style.opacity = this.introK >= 1 ? 0 : (this.introT < 3500 ? 1 : Math.max(0, 1 - (this.introT - 3500) / 1000));
@@ -997,13 +1117,6 @@ const Replay = {
       if (mv) { const q = m.project([at.lon, at.lat]); mv.style.display = 'block'; mv.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-92%)`; const mc = $('#moverCv'); if (mc) { const g = mc.getContext('2d'); g.clearRect(0, 0, 200, 128); drawMover(g, this.moveType, 100, 118, 60, this.animPhase, this.relTo(m.getBearing(), this._overHead ?? 0), m.getPitch() < 25); } }
       document.querySelectorAll('#pins .pin').forEach(el => { const k = +el.dataset.k, e = this.pf[k], q = m.project([e.lon, e.lat]); el.style.transform = `translate(${q.x}px,${q.y}px)`; el.classList.toggle('done', !!this.shown[k]); });
     } catch { }
-  },
-  /** 앱(embed)에서 재생 화면 높이 = 화면 높이 - 재생 화면 위쪽(앱 제목줄 등). 바뀌었으면 true */
-  fitEmbed() {
-    const w = $('#mapwrap'); if (!w || !document.body.classList.contains('embed')) return false;
-    const top = Math.round(w.getBoundingClientRect().top + window.scrollY), v = top + 'px';
-    if (document.body.style.getPropertyValue('--embedTop') === v) return false;
-    document.body.style.setProperty('--embedTop', v); return true;
   },
   moveLabel() { return tripTypeLabel(this.trip); },
   outroK: 0, outroT: 0,
@@ -1060,7 +1173,8 @@ const Replay = {
       d.onclick = ev => { ev.stopPropagation(); this.jumpToPhoto(k); }; pins.appendChild(d);
     });
     // 재생 화면 아래의 사진 타임라인: 무리마다 거리·시각을 세로줄 위에 표시. 무리 안 사진은 옆으로 넘겨 보고, 누르면 그 지점부터 재생한다.
-    tl.innerHTML = ''; if (!this.pf.length) return;
+    tl.innerHTML = ''; const strip = $('#strip'); strip.innerHTML = ''; if (!this.pf.length) return;
+    this.pf.forEach((e, k) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.title = '이 사진 위치에서 재생'; b.setAttribute('aria-label', `사진 ${k + 1} 위치에서 재생`); b.innerHTML = `<img src="${this.photoUrl(e.ph)}" alt="" loading="lazy">`; b.onclick = () => this.jumpToPhoto(k); strip.appendChild(b); });
     const rc = this.realCum(), km = e => ((rc[Math.min(rc.length - 1, e.ix)] || 0) / 1000).toFixed(1) + ' km'; // 출발부터 실제 걸은 거리
     const head = document.createElement('div'); head.className = 'tlHead';
     head.innerHTML = `<b>사진</b>${groups.length}곳 · ${this.pf.length}장`; tl.appendChild(head);
@@ -1096,7 +1210,7 @@ const Replay = {
         <div class="row" style="margin-top:8px"><button class="primary" id="phOk">${pk.mode === 'move' ? '여기로 옮기기' : '여기에 넣을 사진 고르기'}</button><button id="phCancel">취소</button></div></div>` : ''}
       ${this.phOpen ? `<div class="phList">${this.pf.map((x, k) => `<div class="phItem${pk && pk.mode === 'move' && pk.k === k ? ' on' : ''}"><img src="${this.photoUrl(x.ph)}" alt=""><span><b>${hm(x.ph.t)}</b>출발 ${Math.max(0, Math.round(this.movedMin(x.ph.t)))}분</span>
           <button data-phmove="${k}">옮기기</button><button data-phdel="${k}">빼기</button></div>`).join('') || '<p class="hint">사진이 없습니다.</p>'}</div>` : ''}
-      <p class="hint">사진 속 GPS 위치가 트랙에서 ${Core.PHOTO_GPS_NEAR_M} m 안이면 그 자리에, 아니면 찍은 시각으로 놓입니다.${embed ? '' : ' 브라우저는 저장소 전체를 볼 수 없어 사진 폴더를 골라야 합니다.'}</p>`;
+      <p class="hint">${Core.hasPlan(this.trip.segs) ? `계획 경로에는 고른 사진 중 GPS 위치가 경로에서 ${Core.PHOTO_GPS_NEAR_M} m 안인 것만 놓입니다.` : `사진 속 GPS 위치가 트랙에서 ${Core.PHOTO_GPS_NEAR_M} m 안이면 그 자리에, 아니면 찍은 시각으로 놓입니다.`}${embed ? '' : ' 브라우저는 저장소 전체를 볼 수 없어 사진 폴더를 골라야 합니다.'}</p>`;
     $('#phEditBtn').onclick = () => { this.phOpen = !this.phOpen; this.buildPhotoEdit(); };
     $('#phAdd').onclick = () => { this.pick = { mode: 'add' }; this.buildPhotoEdit(); };
     $('#phScan').onclick = () => this.scanPeriodPhotos();
@@ -1146,9 +1260,9 @@ const Replay = {
     toast(`사진 ${fs.length}장 확인 중…`, 60000);
     const t = this.trip, exif = []; let none = 0;
     for (const f of fs) { const m = await readPhotoMeta(f); if (m) exif.push(m); else none++; }
-    const offset = -new Date(t.points[0].t).getTimezoneOffset() / 60, m = Core.matchPhotos(exif, t.points, Core.guessOffsetHours(exif, t.points, offset).hours);
+    const offset = -new Date(t.points[0].t).getTimezoneOffset() / 60, plan = Core.hasPlan(t.segs), m = Core.placePhotos(exif, t.points, t.segs, offset);
     const have = new Set(t.photos.map(x => x.name + '|' + x.t)), fresh = m.matched.filter(x => !have.has(x.name + '|' + x.t)), dup = m.matched.length - fresh.length;
-    await this.savePhotos([...t.photos, ...fresh], `이 기간 사진 ${fresh.length}장을 넣었습니다. (전체 ${fs.length}장 중 기간 밖 ${m.unmatched}장${dup ? `, 이미 있음 ${dup}장` : ''}${none ? `, 시각·위치 없음 ${none}장` : ''}${m.byGps ? ` · GPS로 놓은 사진 ${m.byGps}장` : ''})`);
+    await this.savePhotos([...t.photos, ...fresh], `${plan ? '경로에 맞는' : '이 기간'} 사진 ${fresh.length}장을 넣었습니다. (전체 ${fs.length}장 중 ${plan ? '경로에서 멀거나 위치 없음' : '기간 밖'} ${m.unmatched}장${dup ? `, 이미 있음 ${dup}장` : ''}${none ? `, 시각·위치 없음 ${none}장` : ''}${m.byGps ? ` · GPS로 놓은 사진 ${m.byGps}장` : ''})`);
   },
   jumpToPhoto(k) {
     if (this.recording) return; this.introK = 1; this.resetOutro(); this.endHold(); this.progress = Math.max(0, this.pf[k].f - 0.0004); this.syncShown(); this.paint();
@@ -1369,11 +1483,12 @@ const Replay = {
 
   /** 녹화 동안 지도를 영상 비율(가로 16:9 / 세로 9:16)로 바꾸고 캔버스를 영상 크기로 렌더링해, 잘라내거나 확대하지 않게 한다. 끝나면 되돌린다. */
   sizeFor3dVideo(on) {
-    const m = this.map3d, wrap = $('#mapwrap'); if (!m || !wrap || !m.setPixelRatio) return;
+    const m = this.map3d, wrap = $('#mapwrap'), stage = $('#stage'); if (!m || !wrap || !m.setPixelRatio) return;
+    const shownW = wrap.clientWidth; stage.classList.toggle('rec', on);
     const cw = VW > VH ? 900 : 506, ch = VW > VH ? 506 : 900;
     if (on) {
-      if (document.fullscreenElement) document.exitFullscreen(); wrap.classList.remove('fsFake'); // 녹화는 정해진 크기로 한다
-      const shown = wrap.clientWidth, sc = Math.min(1, shown / cw, Math.max(0.3, (innerHeight - 140) / ch));
+      if (document.fullscreenElement) document.exitFullscreen(); stage.classList.remove('fsFake'); // 녹화는 정해진 크기로 한다
+      const sc = Math.min(1, shownW / cw, Math.max(0.3, (innerHeight - 140) / ch));
       wrap.style.width = cw + 'px'; wrap.style.height = ch + 'px'; // 좁은 화면에서는 축소해서 보여 준다
       if (sc < 1) { wrap.style.transformOrigin = '0 0'; wrap.style.transform = `scale(${sc})`; wrap.style.marginBottom = `${-ch * (1 - sc)}px`; wrap.style.marginRight = `${-cw * (1 - sc)}px`; }
     } else for (const k of ['width', 'height', 'transform', 'transformOrigin', 'marginBottom', 'marginRight']) wrap.style[k] = '';
@@ -1520,7 +1635,7 @@ function enhanceSelect(s) {
   const split = t => { const m = /^(.*?)\s*\((.+)\)$/.exec(t); return m ? [m[1], m[2]] : [t, '']; };
   let ui, sync;
   const pick = v => { if (s.value !== v) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } sync(); };
-  if (opts.length <= 3) {
+  if (opts.length <= 3 && !s.closest('.sRow')) {
     ui = document.createElement('div'); ui.className = 'segPick'; ui.setAttribute('role', 'radiogroup');
     opts.forEach(o => { const [a, b] = split(o.t), bt = document.createElement('button'); bt.type = 'button'; bt.dataset.v = o.v; bt.setAttribute('role', 'radio'); bt.title = o.t;
       bt.innerHTML = `<span>${esc(a)}</span>${b ? `<small>${esc(b)}</small>` : ''}`; bt.onclick = () => pick(o.v); ui.appendChild(bt); });
@@ -1538,7 +1653,7 @@ function enhanceSelect(s) {
       menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('pointerdown', outside, true); const on = menu.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); };
     ui.onkeydown = e => { if (e.key === 'Escape' && !menu.hidden) { e.stopPropagation(); close(); btn.focus(); } };
     ui.append(btn, menu);
-    sync = () => { const o = opts.find(x => x.v === s.value) || opts[0]; btn.innerHTML = `<span>${esc(o.t)}</span><i aria-hidden="true">▾</i>`;
+    sync = () => { const o = opts.find(x => x.v === s.value) || opts[0]; btn.innerHTML = `<span>${esc(s.closest('.sRow') ? split(o.t)[0] : o.t)}</span><i aria-hidden="true">▾</i>`; if (s.getAttribute('aria-label')) btn.setAttribute('aria-label', s.getAttribute('aria-label') + ' ' + o.t);
       menu.querySelectorAll('[data-v]').forEach(b => { const on = b.dataset.v === s.value; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); };
   }
   s.hidden = true; s.after(ui); s.addEventListener('change', sync); s._pickSync = sync; sync();
@@ -1768,28 +1883,26 @@ function loadMapbox() {
 // ---------- 설정 ----------
 /** 전체 설정 화면의 '재생 기본 설정' 카드(재생 화면 설정과 같은 항목) */
 function rdCardHtml() {
-  const d = rdGet(), sel = (id, label, items, cur) => `<label>${label}</label><select data-rd="${id}">${items.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  const rng = (id, label, min, max, step, cur, unit) => `<label>${label} <b data-rdv="${id}">${unit === '%' ? Math.round(cur * 100) + '%' : unit === '°' ? Math.round(cur) + '°' : cur}</b></label><input type="range" data-rd="${id}" min="${min}" max="${max}" step="${step}" value="${unit === '%' ? Math.round(cur * 100) : cur}" data-unit="${unit || ''}">`;
-  return `<h3 style="margin-top:0">재생 기본 설정 (전체 설정)</h3>
-    <p class="hint" style="margin:0 0 6px">재생 화면의 설정(⚙)과 같은 항목입니다. 여기서 바꾸면 기본값이 되고, 재생 화면 설정에서 "전체설정으로 적용하기"를 누르면 재생에 적용됩니다.</p>
-    ${sel('speed', '재생 속도', [[0.25, '0.25배'], [0.5, '0.5배'], [0.75, '0.75배'], [1, '1배'], [2, '2배'], [4, '4배'], [8, '8배']], d.speed)}
-    ${sel('len', '재생 시간 (1배 기준)', [['auto', '자동 (산행 시간에 맞춤)'], [10, '10초'], [20, '20초'], [30, '30초'], [60, '60초']], d.len)}
-    ${sel('move', '이동 표시', MOVE_TYPES, d.move)}
-    <div class="grp">${DRONE_SVG}드론</div>
-    ${sel('camMode', '드론 위치', [['auto', '자동 연출 (다양한 각도)'], ['chase', '뒤에서 따라가기'], ['orbit', '선회 (돌면서)'], ['top', '위에서 내려보기'], ['free', '직접 조작']], d.camMode)}
-    ${rng('zoomSat', '드론 거리 · 위성 (멀리 ↔ 가까이)', 11.8, 15.2, 0.1, d.zoomSat)}
-    ${rng('zoomMap', '드론 거리 · 일반 지도 (멀리 ↔ 가까이)', 13, 17.5, 0.1, d.zoomMap)}
-    ${rng('wideShare', '물러났을 때 거리 (가까이 ↔ 전체 경로)', 10, 100, 5, d.wideShare, '%')}
-    ${rng('widePitch', '물러났을 때 각도 (세워서 ↔ 내려다보기)', 0, 75, 1, d.widePitch, '°')}
-    ${sel('look', '지도 모양', [['sat', '위성 입체'], ['vector', '일반 지도']], d.look)}
-    ${sel('labels', '지도 글자', [['place', '지명만 (건물·가게·길 이름 숨김)'], ['all', '전부 보이기'], ['none', '끄기']], d.labels)}
-    ${sel('season', '계절 분위기 (색감 효과)', Core.SEASONS.map(([v, l]) => [v, l]), d.season)}
-    <div class="grp">영상</div>
-    ${sel('orient', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16, 휴대폰·스토리)']], d.orient)}
-    <div class="grp">사진</div>
-    ${sel('photoStyle', '보여주는 방법', [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기']], d.photoStyle)}
-    ${sel('photoSec', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']], d.photoSec)}
-    <p class="hint">음악은 아래 "배경 음악"에서 고릅니다.</p>`;
+  const d = rdGet();
+  const sel = (id, icon, label, items, cur, help) => `<div class="sRow">${ic(icon)}<span>${label}</span>${help ? helpBtn(help) : ''}<select data-rd="${id}" aria-label="${label}">${items.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>${CHEV}</div>`;
+  const rng = (id, label, ends, min, max, step, cur, unit) => `<label class="sRow rg"><span class="t"><span>${label}</span><b data-rdv="${id}">${unit === '%' ? Math.round(cur * 100) + '%' : unit === '°' ? Math.round(cur) + '°' : cur}</b></span><input type="range" data-rd="${id}" min="${min}" max="${max}" step="${step}" value="${unit === '%' ? Math.round(cur * 100) : cur}" data-unit="${unit || ''}"><span class="t"><small>${ends[0]}</small><small>${ends[1]}</small></span></label>`;
+  return `<div class="gh">재생 기본 설정${helpBtn('rd')}</div><div class="gr">
+    ${sel('speed', 'play', '재생 속도', [[0.25, '0.25배'], [0.5, '0.5배'], [0.75, '0.75배'], [1, '1배'], [2, '2배'], [4, '4배'], [8, '8배']], d.speed)}
+    ${sel('len', 'time', '재생 시간', [['auto', '자동 (산행 시간에 맞춤)'], [10, '10초'], [20, '20초'], [30, '30초'], [60, '60초']], d.len, 'len')}
+    ${sel('move', 'walk', '이동 표시', MOVE_TYPES, d.move)}</div>
+    <div class="gh">드론 · 지도</div><div class="gr">
+    ${sel('camMode', 'cam', '드론 위치', [['auto', '자동 연출 (다양한 각도)'], ['chase', '뒤에서 따라가기'], ['orbit', '선회 (돌면서)'], ['top', '위에서 내려보기'], ['free', '직접 조작']], d.camMode, 'camMode')}
+    ${rng('zoomSat', '드론 거리(위성 지도)', ['멀리', '가까이'], 11.8, 15.2, 0.1, d.zoomSat)}
+    ${rng('zoomMap', '드론 거리(일반 지도)', ['멀리', '가까이'], 13, 17.5, 0.1, d.zoomMap)}
+    ${rng('wideShare', '물러났을 때 거리', ['가까이', '전체 경로'], 10, 100, 5, d.wideShare, '%')}
+    ${rng('widePitch', '물러났을 때 각도', ['세워서', '내려다보기'], 0, 75, 1, d.widePitch, '°')}
+    ${sel('look', 'map', '지도 모양', [['sat', '위성 입체'], ['vector', '일반 지도']], d.look)}
+    ${sel('labels', 'text', '지도 글자', [['place', '지명만 (건물·가게·길 이름 숨김)'], ['all', '전부 보이기'], ['none', '끄기']], d.labels, 'labels')}
+    ${sel('season', 'sun', '계절 분위기', Core.SEASONS.map(([v, l]) => [v, l]), d.season, 'season')}</div>
+    <div class="gh">영상 · 사진</div><div class="gr">
+    ${sel('orient', 'film', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16, 휴대폰·스토리)']], d.orient)}
+    ${sel('photoStyle', 'cam', '사진 나타나기', [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기']], d.photoStyle)}
+    ${sel('photoSec', 'time', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']], d.photoSec)}</div>`;
 }
 function bindRdCard(root) {
   root.querySelectorAll('[data-rd]').forEach(el => el.onchange = el.oninput = () => {
@@ -1970,37 +2083,32 @@ function refreshShown() { const s = document.querySelector('main section.show');
 
 async function renderSettings() {
   const cfg = await Settings.config(), au = await Settings.audio();
+  const bi = Settings.builtin(), keyState = cfg.builtin ? '앱 기본 키' : cfg.hasKey ? { VALID: '확인됨', INVALID: '유효하지 않음', QUOTA_EXCEEDED: '한도 초과' }[cfg.status] || '확인 전' : '없음';
   $('#settings').innerHTML = `
-    <div class="card"><h3 style="margin-top:0">정보</h3>
-      <p class="hint" style="margin:0">Made by OnuieBaram · Ver ${APP_VERSION}<br>이 프로그램은 허락 없이 배포할 수 없습니다.</p>
-      <p style="margin:8px 0 0"><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침 보기</a></p></div>
-    <div class="card" id="licCard">${window.AndroidBridge ? '<h3 style="margin-top:0">사용 인증</h3><p>앱에서 확인합니다.</p>' : ''}</div>
-    ${window.AndroidBridge ? '' : `<div class="card"><h3 style="margin-top:0">트립 백업</h3>
-      <div class="row"><button class="primary" id="bkSave">백업 파일 만들기</button><button id="bkLoad">백업 불러오기</button><input type="file" id="bkFile" accept=".zip,application/zip" hidden></div>
-      <p class="hint">내 트립과 사진을 파일 하나(zip)로 저장합니다. 브라우저 데이터를 지우거나 다른 PC·폰으로 옮길 때 "백업 불러오기"로 되살릴 수 있고, 앱에서 만든 백업도 불러올 수 있습니다. 파일은 이 기기에만 저장되고 밖으로 보내지 않습니다. 이미 있는 트립(이름과 시작 시각이 같음)은 건너뜁니다.</p>
-      <p id="bkState" style="margin:10px 0 6px">${AutoSave.statusText()}</p>
-      <div class="row">${AutoSave.state === 'off' ? '' : `<button id="bkPick">폴더 고르기</button>${AutoSave.state === 'ask' ? '<button id="bkResume" class="primary">계속 사용</button>' : ''}<button id="bkOthers" ${AutoSave.state === 'on' ? '' : 'disabled'}>다른 아이디 백업 지우기</button>`}</div>
-      <p class="hint">폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별 폴더로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다. 사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다. 브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p></div>`}
-    <div class="card" id="rdCard">${rdCardHtml()}</div>
-    <div class="card"><h3 style="margin-top:0">3D 지도 (선택)</h3>
-      <p>키 상태: <span class="badge ${cfg.status === 'VALID' ? 'ok' : cfg.hasKey ? 'warn' : ''}">${cfg.builtin ? '앱 기본 키' : cfg.hasKey ? cfg.status : '없음'}</span></p>
-      ${(() => { const bi = Settings.builtin(); return cfg.builtin ? `<p id="biNote">앱 기본 지도 키 사용 중 (${bi.untilText}까지). 내 키를 넣으면 내 키를 씁니다.</p>` : !cfg.hasKey && bi.state === 'expired' ? `<p id="biNote" style="color:#c92a2a">${bi.endText}부터는 앱 기본 지도 키를 쓸 수 없습니다. Mapbox 3D 지도를 쓰려면 mapbox.com에 가입해 무료 공개 토큰(pk.…)을 발급받아 아래에 넣어 주세요.</p>` : ''; })()}
-      <label>Mapbox 공개 토큰 (pk.…)</label><input type="password" id="tok" autocomplete="off" placeholder="pk.eyJ1Ijoi…">
-      <div class="row" style="margin-top:10px"><button class="primary" id="tokSave">저장 및 확인</button><button id="tokDel" ${cfg.hasKey && !cfg.builtin ? '' : 'disabled'}>키 삭제</button></div>
-      <p class="hint">입력한 키는 이 브라우저에서 암호화(AES-GCM, 추출 불가 키)되어 저장되며, 지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 개발자는 입력한 키를 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.<br>
-      내 키 3D 화면도 영상으로 만들 수 있습니다. 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다. 3D 지도를 쓰지 않아도 모든 기본 기능을 쓸 수 있습니다.</p></div>
-    <div class="card"><h3 style="margin-top:0">배경 음악 (선택)</h3>
-      <p>${au ? '선택됨: ' + esc(au.name) : '무음 (기본값)'}</p>
-      <div class="row"><input type="file" id="audioPick" accept="audio/*"><button id="audioDel" ${au ? '' : 'disabled'}>무음으로</button></div>
-      <p class="hint">이 앱은 음악을 제공하지 않습니다. 선택한 음악의 사용·공유에 대한 저작권 책임은 사용자에게 있습니다.</p></div>
-    <div class="card"><h3 style="margin-top:0">3D 지도 — 키 없이 쓰기 (선택)</h3>
-      <label class="chk"><input type="checkbox" id="tKeyless" ${Settings.keyless ? 'checked' : ''}> 키 없이 3D 지도 켜기 (온라인 필요)</label>
-      <p class="hint">켜면 3D 지도를 보여 주기 위해 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 고도 타일(s3.amazonaws.com). 이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.<br>
-      위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles. 무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 전환됩니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p></div>
-    <div class="card"><h3 style="margin-top:0">테스트 도구</h3>
-      <label class="chk"><input type="checkbox" id="tOff" ${Settings.testOffline ? 'checked' : ''}> 오프라인으로 간주 (폴백 동작 확인용)</label>
-      <p class="hint">실제 네트워크를 끄지 않고도 3D → 2.5D 폴백(OFFLINE)을 확인할 수 있습니다.</p></div>
-    <div class="card"><h3 style="margin-top:0">개인정보</h3><p class="hint">트립·사진 정보는 이 브라우저의 저장소(IndexedDB)에만 저장되며 서버로 전송되지 않습니다. 3D 지도를 켠 경우에만 입력한 키로 지도 제공업체에 요청이 전송됩니다.</p></div>`;
+    <div id="licCard"></div>
+    <div id="rdCard">${rdCardHtml()}</div>
+    <div class="gh">3D 지도</div><div class="gr">
+      ${swRow(ic('map'), '키 없이 3D 지도', 'tKeyless', Settings.keyless, 'keyless')}
+      <div class="sRow">${ic('key')}<span class="tx">내 Mapbox 키</span>${helpBtn('key')}<span class="vl" id="keyState">${keyState}</span></div>
+      <div class="sRow"><input type="password" id="tok" autocomplete="off" placeholder="공개 토큰 pk.eyJ1Ijoi…" aria-label="Mapbox 공개 토큰"><button class="primary sm" id="tokSave" type="button">저장</button></div>
+      ${cfg.hasKey && !cfg.builtin ? '<button class="sRow red" id="tokDel" type="button">키 삭제</button>' : ''}</div>
+    ${cfg.builtin ? `<p class="gf" id="biNote">앱 기본 지도 키 사용 중 (${bi.untilText}까지). 내 키를 넣으면 내 키를 씁니다.</p>` : !cfg.hasKey && bi.state === 'expired' ? `<p class="gf" id="biNote" style="color:var(--red)">${bi.endText}부터는 앱 기본 지도 키를 쓸 수 없습니다. mapbox.com에서 받은 무료 공개 토큰을 넣어 주세요.</p>` : '<p class="gf">지도 요금과 한도는 키 소유자 본인에게 부과됩니다.</p>'}
+    <div class="gh">배경 음악${helpBtn('audio')}</div><div class="gr">
+      <input type="file" id="audioPick" accept="audio/*" hidden>${actRow(ic('note'), '음악 고르기', 'audioBtn', { val: au ? '' : '무음' })}
+      ${au ? `<div class="sRow"><span class="tx"><small>${esc(au.name)}</small></span><button class="sm" id="audioDel" type="button">무음으로</button></div>` : ''}</div>
+    <p class="gf">선택한 음악의 저작권 책임은 사용자에게 있습니다.</p>
+    ${window.AndroidBridge ? '' : `<div class="gh">트립 백업</div><div class="gr">
+      <input type="file" id="bkFile" accept=".zip,application/zip" hidden>
+      <div class="sRow">${ic('save', 1)}<button class="sRow" style="flex:1;padding:0;min-height:40px" id="bkSave" type="button"><span class="tx">백업 파일 만들기</span></button>${helpBtn('backup')}</div>
+      ${actRow(ic('load', 1), '백업 불러오기', 'bkLoad')}
+      <div class="sRow">${ic('dir', 1)}<span class="tx">자동 백업<small id="bkState">${AutoSave.statusText().replace(/^자동 백업:\s*/, '')}</small></span>${helpBtn('autosave')}</div>
+      ${AutoSave.state === 'off' ? '' : `<button class="sRow act" id="bkPick" type="button">폴더 고르기</button>${AutoSave.state === 'ask' ? '<button class="sRow act" id="bkResume" type="button">계속 사용</button>' : ''}<button class="sRow act" id="bkOthers" type="button" ${AutoSave.state === 'on' ? '' : 'disabled'}>다른 아이디 백업 지우기</button>`}</div>`}
+    <div class="gh">정보</div><div class="gr">
+      <div class="sRow">${ic('info', 1)}<span class="tx">버전</span><span class="vl">${APP_VERSION}</span></div>
+      <div class="sRow">${ic('lock', 1)}<span class="tx">개인정보</span>${helpBtn('privacy')}<span class="vl">이 기기에만 저장</span></div>
+      <a class="sRow" href="privacy.html" target="_blank" rel="noopener"><span class="tx">개인정보처리방침</span>${CHEV}</a>
+      ${swRow('', '오프라인으로 간주(시험용)', 'tOff', Settings.testOffline, 'offline')}</div>
+    <p class="gf">Made by OnuieBaram · 이 프로그램은 허락 없이 배포할 수 없습니다.</p>`;
   bindRdCard($('#rdCard'));
   if (!window.AndroidBridge) {
     License.mountCard($('#licCard'), {
@@ -2026,9 +2134,9 @@ async function renderSettings() {
       msg = { VALID: '키가 확인되었습니다.', INVALID: '유효하지 않은 키입니다. 기본 2.5D로 재생됩니다.', QUOTA_EXCEEDED: '한도를 초과한 키입니다. 기본 2.5D로 재생됩니다.', UNVERIFIED: '검증하지 못했습니다.' }[status]; } catch { msg = '네트워크 오류로 검증하지 못했습니다.'; } }
     await Settings.saveKey(key, status); toast(msg); renderSettings();
   };
-  $('#tokDel').onclick = async () => { await Settings.clearKey(); renderSettings(); };
-  $('#audioPick').onchange = async e => { if (e.target.files[0]) { await Settings.saveAudio(e.target.files[0]); renderSettings(); toast('음악을 선택했습니다.'); } };
-  $('#audioDel').onclick = async () => { await Settings.clearAudio(); renderSettings(); };
+  if ($('#tokDel')) $('#tokDel').onclick = async () => { await Settings.clearKey(); renderSettings(); };
+  $('#audioBtn').onclick = () => $('#audioPick').click(); $('#audioPick').onchange = async e => { if (e.target.files[0]) { await Settings.saveAudio(e.target.files[0]); renderSettings(); toast('음악을 선택했습니다.'); } };
+  if ($('#audioDel')) $('#audioDel').onclick = async () => { await Settings.clearAudio(); renderSettings(); };
   $('#tOff').onchange = e => { Settings.testOffline = e.target.checked; updateNet(); };
   $('#tKeyless').onchange = e => { Settings.keyless = e.target.checked; Replay.keylessFailed = false; };
 }
@@ -2079,7 +2187,7 @@ async function bootEmbedded(base = '/trip/') {
   try {
     const data = await (await fetch(base + 'trip.json')).json();
     const points = data.points.map(([lat, lon, ele, t]) => ({ lat, lon, ele, t })), photos = [];
-    const segs = Array.isArray(data.segs) && data.segs.length ? data.segs.filter(s => s && typeof s.t === 'number').map(s => ({ t: s.t, type: Core.MOVE_KEYS.includes(s.type) ? s.type : 'trek' })) : undefined;
+    const segs = Array.isArray(data.segs) && data.segs.length ? data.segs.filter(s => s && typeof s.t === 'number').map(Core.cleanSeg) : undefined;
     for (let i = 0; i < data.photos.length; i++) {
       const res = await fetch(base + 'photo/' + i).catch(() => null);
       if (res && res.ok) photos.push({ ...data.photos[i], appIdx: data.photos[i].i ?? i, name: '사진 ' + (i + 1), blob: await res.blob() });
