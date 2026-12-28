@@ -16,7 +16,7 @@
 <style>
   /* 기본 디자인: 아이폰 앱 느낌(시안 docs/03-dev/simulation/ios-style-mockup.html). 큰 제목, 아래 탭 줄, 둥근 묶음 목록, 초록 강조색·노란 경로. 앱(ui/Compact.kt)과 같은 값 */
   :root { --bg:#f2f2f7; --fg:#1c1c1e; --muted:#6c6c72; --accent:#2f6b45; --accent-fg:#fff; --route:#ffd200; --blue:#1c7ed6; --card:#fff; --card2:#f2f2f7; --line:#d9d9de; --fill:#e5e5ea; --red:#c9342b;
-    --safeT:env(safe-area-inset-top, 0px); --safeB:env(safe-area-inset-bottom, 0px); --tabH:0px; --hdH:calc(61px + var(--safeT)); } body.embed { --hdH:0px; }
+    --safeT:env(safe-area-inset-top, 0px); --safeB:env(safe-area-inset-bottom, 0px); --tabH:0px; --hdH:calc(61px + var(--safeT)); } /* 앱 안 재생 화면도 웹과 같은 제목줄을 둔다(2026-12-28 사용자 지시) */
   html { scrollbar-gutter:stable; } /* 스크롤바가 생기고 사라져도 화면 폭(하단 메뉴 간격)이 변하지 않게 자리를 항상 비워 둠 */
   * { box-sizing: border-box; }
   [hidden] { display:none !important; }
@@ -348,7 +348,7 @@
   .vInfo .meta { font-size:13px; color:var(--muted); }
   .vTitle { padding:4px 20px 18px; font-size:22px; font-weight:700; margin:0; }
   .exports.flash { box-shadow:0 0 0 2px var(--accent); transition:box-shadow .3s; }
-  body.embed header { display:none; }
+
   /* 앱 안에서는 내보내기 버튼(zip·GPX·폴더)만 숨기고 동영상 만들기는 보인다 */
   body.embed .exports > .row:first-of-type, body.embed .exports > hr { display:none; }
   body.embed .exports { margin-top:10px; }
