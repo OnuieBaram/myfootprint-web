@@ -186,11 +186,15 @@
   .cover .sl { flex:0 0 100%; height:100%; scroll-snap-align:start; cursor:pointer; }
   .cover canvas { width:100%; height:100%; display:block; background:linear-gradient(#53677a,#8da2b4); }
   .cover img { width:100%; height:100%; object-fit:cover; display:block; }
-  .cardNav { position:relative; margin-top:14px; }
-  #trips .cardNav .cardPager { display:flex; justify-content:safe center; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch; outline:none; margin:0 -16px; padding:2px 7%; scroll-padding:0 7%; }
-  #trips .cardNav .cardPager::-webkit-scrollbar { display:none; }
-  #trips .cardNav .cardPager > .tcard { flex:0 0 86%; scroll-snap-align:center; will-change:transform; }
-  .cardNav .cardCnt { text-align:center; font-size:13px; color:var(--muted); padding:10px 0 4px; }
+  /* 년도 통계 카드(옆으로 넘김) + 고른 년도의 트립을 아래에 */
+  #trips .yearNav { margin-top:14px; }
+  #trips .yearPager { display:flex; justify-content:safe center; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch; outline:none; margin:0 -16px; padding:2px 12%; scroll-padding:0 12%; }
+  #trips .yearPager::-webkit-scrollbar { display:none; }
+  #trips .ycard { flex:0 0 76%; scroll-snap-align:center; background:#fff; border-radius:18px; padding:14px 16px 6px; will-change:transform; cursor:pointer; }
+  #trips .ycard .yTop b { font-size:22px; font-weight:700; letter-spacing:-.01em; }
+  #trips .ycard .nums { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 0 12px; } #trips .ycard .nums dd { font-size:16px; white-space:nowrap; } #trips .ycard .nums > div { display:flex; align-items:center; gap:6px; } #trips .ycard .nums dt { display:flex; flex:none; }
+  #trips #tripList { margin-top:16px; }
+  #trips .cardList { display:flex; flex-direction:column; gap:14px; }
   .cover.split { display:grid; grid-template-columns:1fr 1fr; gap:2px; }
   .cover.split .cL, .cover.split .cM, .cover.split .cP { position:relative; overflow:hidden; cursor:pointer; min-height:0; }
   .cover.split .cR { display:grid; grid-template-rows:1fr 1fr; gap:2px; min-height:0; }

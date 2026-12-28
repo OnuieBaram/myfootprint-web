@@ -298,7 +298,7 @@ const IS_ANDROID = /Android/i.test(navigator.userAgent);
 /** 작은 아이콘(글자색을 따름) */
 const PHOTO_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>';
 /** 카드 통계 아이콘: 자(거리) · 타이머(시간) · 오르막 산(상승 고도). 앱 LineIcons.ruler/timer/altitude 와 같은 선 */
-const STAT_IC = { dist: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7 12l2.5 2.5M10 9l2.5 2.5M13 6l2.5 2.5"/>', time: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5M12 3v3"/>', alt: '<path d="M2.5 20L9 8l4 7 2.5-4 6 9z"/><path d="M19 8V3M16.5 5.5L19 3l2.5 2.5"/>' };
+const STAT_IC = { dist: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7 12l2.5 2.5M10 9l2.5 2.5M13 6l2.5 2.5"/>', time: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5M12 3v3"/>', alt: '<path d="M2.5 20L9 8l4 7 2.5-4 6 9z"/><path d="M19 8V3M16.5 5.5L19 3l2.5 2.5"/>', trips: '<path d="M2.5 19.5L9 4.5l4.5 9 2.5-4.5 5.5 10.5z"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.8"/><path d="M3.5 17l5-4.5 4 3.5 3-2.5 5 4"/>' };
 const statIc = (k, label) => `<span class="sti" role="img" aria-label="${label}" title="${label}">${svgI(STAT_IC[k])}</span>`;
 const MORE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 const TRASH_SVG ='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
@@ -330,71 +330,83 @@ async function renderTrips() {
     if (urls.length) return `<div class="cover split" title="재생"><div class="cL" data-play="${t.id}"><canvas data-cv="${t.id}"></canvas></div>
       <div class="cR"><div class="cM" data-play="${t.id}"><canvas data-fm="${t.id}"></canvas></div><div class="cP" data-play="${t.id}"><img src="${urls[0]}" alt="" loading="lazy"><span class="cnt">${PHOTO_SVG}${t.photos.length}장</span></div></div></div>`;
     return `<div class="cover" title="재생"><div class="slides" data-slides="${t.id}"><div class="sl" data-play="${t.id}"><canvas data-cv="${t.id}"></canvas></div></div></div>`; };
-  const all = trips.length, shown = trips.filter(t => tripMatch(t, TRIP_Q, TRIP_Y)), card = TRIP_VIEW === 'card', filtered = !!(TRIP_Q.trim() || TRIP_Y);
   const dateLine = t => `${t.points && t.points.length ? fmtDay(t.points[0].t) + ' · ' : ''}${tripTypeLabel(t)} · 사진 ${t.photos.length}장`;
   const stats = t => `<span>${fmtKm(t.distanceM)}</span><span>${fmtDur(t.durationMin)}</span><span>상승 ${Math.round(t.gain)} m</span>`;
   // 재생은 표지·제목을 누르면 되고, 제목 바꾸기·삭제는 … 단추에 모은다
   const acts = t => `<button class="icon" data-more="${t.id}" title="더 보기" aria-label="${esc(t.name)} 더 보기: 제목 바꾸기, 삭제">${MORE_SVG}</button>`;
-  const years = [...new Set(trips.filter(t => t.points && t.points.length).map(t => new Date(t.points[0].t).getFullYear()))].sort((a, b) => b - a);
-  if (TRIP_Y && !years.includes(+TRIP_Y)) years.unshift(+TRIP_Y);
+  // 년도별 통계 카드(옆으로 넘김). 가운데 카드의 년도에 해당하는 트립만 아래에 보여 준다. 년도는 트립의 시작 시각 기준(없으면 만든 해)
+  const startOf = t => (t.points && t.points.length ? t.points[0].t : t.createdAt), yearOf = t => new Date(startOf(t)).getFullYear();
+  const all = trips.length, found = trips.filter(t => tripMatch(t, TRIP_Q, '')), card = TRIP_VIEW === 'card', groups = [];
+  for (const t of found) { const y = yearOf(t); let g = groups.find(x => x.y === y); if (!g) groups.push(g = { y, list: [], km: 0, min: 0, gain: 0, ph: 0 }); g.list.push(t); g.km += t.distanceM || 0; g.min += t.durationMin || 0; g.gain += t.gain || 0; g.ph += (t.photos || []).length; }
+  groups.sort((a, b) => b.y - a.y); groups.forEach(g => g.list.sort((a, b) => startOf(b) - startOf(a)));
+  if (!groups.some(g => g.y === +TRIP_Y)) TRIP_Y = groups.length ? String(groups[0].y) : '';
+  const yCard = g => `<div class="ycard" data-y="${g.y}"><div class="yTop"><b>${g.y}년</b></div>
+      <dl class="nums"><div><dt>${statIc('trips', '트립 개수')}</dt><dd>${g.list.length}개</dd></div><div><dt>${statIc('dist', '총 거리')}</dt><dd>${fmtKm(g.km)}</dd></div><div><dt>${statIc('time', '총 시간')}</dt><dd>${fmtDur(g.min)}</dd></div><div><dt>${statIc('alt', '총 상승 고도')}</dt><dd>${Math.round(g.gain)} m</dd></div><div><dt>${statIc('photo', '사진 수')}</dt><dd>${g.ph}장</dd></div></dl></div>`;
   $('#trips').innerHTML = `<div class="tripBar"><div class="findRow">
-      <label class="searchBox">${SEARCH_SVG}<input id="tripQ" type="text" placeholder="제목 검색" aria-label="제목 검색" value="${esc(TRIP_Q)}" autocomplete="off"><button class="icon clr" id="tripQx" title="지우기" aria-label="지우기"${TRIP_Q ? '' : ' hidden'}>${CLEAR_SVG}</button></label>
-      <select id="tripY" title="년도" aria-label="년도"><option value="">전체 년도</option>${years.map(y => `<option value="${y}"${+TRIP_Y === y ? ' selected' : ''}>${y}년</option>`).join('')}</select></div>
+      <label class="searchBox">${SEARCH_SVG}<input id="tripQ" type="text" placeholder="제목 검색" aria-label="제목 검색" value="${esc(TRIP_Q)}" autocomplete="off"><button class="icon clr" id="tripQx" title="지우기" aria-label="지우기"${TRIP_Q ? '' : ' hidden'}>${CLEAR_SVG}</button></label></div>
       <div class="seg" role="group" aria-label="보기"><button class="${card ? 'on' : ''}" aria-pressed="${card}" data-view="card">트랙 보기</button><button class="${card ? '' : 'on'}" aria-pressed="${!card}" data-view="list">목록 보기</button></div></div>` +
     (!all ? '<p class="hint" style="margin-top:14px">저장된 트립이 없습니다. 오른쪽 위 ＋를 눌러 GPX 파일로 트립을 만드세요.</p>'
-      : !shown.length ? '<p class="hint" style="margin-top:14px">조건에 맞는 트립이 없습니다.</p>'
-      : (filtered ? `<p class="hint" style="margin:10px 0 0">${all}개 중 ${shown.length}개</p>` : '') +
-        (card ? `<div class="cardNav"><div class="list cardPager" id="cardPager">${shown.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
-        <dl class="nums" data-play="${t.id}"><div><dt>${statIc('dist', '거리')}</dt><dd>${fmtKm(t.distanceM)}</dd></div><div><dt>${statIc('time', '시간')}</dt><dd>${fmtDur(t.durationMin)}</dd></div><div><dt>${statIc('alt', '상승 고도')}</dt><dd>${Math.round(t.gain)} m</dd></div></dl></div>`).join('')}</div>${shown.length > 1 ? `<div class="cardCnt" id="cardCnt">1 / ${shown.length}</div>` : ''}</div>`
-        : `<div class="tlist">${shown.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`));
+      : !found.length ? '<p class="hint" style="margin-top:14px">조건에 맞는 트립이 없습니다.</p>'
+      : `<div class="yearNav"><div class="yearPager" id="yearPager" tabindex="0" aria-label="년도">${groups.map(yCard).join('')}</div></div><div id="tripList"></div>`);
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { TRIP_VIEW = b.dataset.view; try { localStorage.setItem('tripView', TRIP_VIEW); } catch { } renderTrips(); });
   const q = $('#tripQ'); q.oninput = () => { TRIP_Q = q.value; clearTimeout(renderTrips._q); renderTrips._q = setTimeout(async () => { await renderTrips(); const n = $('#tripQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
-  $('#tripY').onchange = e => { TRIP_Y = e.target.value; renderTrips(); };
   $('#tripQx').onclick = e => { e.preventDefault(); TRIP_Q = ''; renderTrips(); };
-  trips = shown;
+  renderTrips._ac && renderTrips._ac.abort(); const ac = renderTrips._ac = new AbortController(), winOn = (ev, fn) => window.addEventListener(ev, fn, { signal: ac.signal });
+  /** 고른 년도의 트립을 아래에 그린다 */
+  let list = [];
+  const renderList = () => {
+    const g = groups.find(x => x.y === +TRIP_Y), box = $('#tripList'); if (!g || !box) return; list = g.list;
+    coverUrls.forEach(u => URL.revokeObjectURL(u)); coverUrls = [];
+    box.innerHTML = card ? `<div class="cardList">${list.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
+        <dl class="nums" data-play="${t.id}"><div><dt>${statIc('dist', '거리')}</dt><dd>${fmtKm(t.distanceM)}</dd></div><div><dt>${statIc('time', '시간')}</dt><dd>${fmtDur(t.durationMin)}</dd></div><div><dt>${statIc('alt', '상승 고도')}</dt><dd>${Math.round(t.gain)} m</dd></div></dl></div>`).join('')}</div>`
+      : `<div class="tlist">${list.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`;
   // 표지 첫 장: 먼저 경로 그림을 그려 두고, 위성 지도를 45도로 본 그림이 준비되면 바꾼다(오프라인이면 경로 그림 그대로)
-  trips.forEach(t => { const c = document.querySelector(`[data-cv="${t.id}"]`); if (c && t.points && t.points.length > 1) { const [w, h] = fitCanvas(c, devicePixelRatio || 1); draw25D(c.getContext('2d'), w, h, t, 0, null);
+  list.forEach(t => { const c = document.querySelector(`[data-cv="${t.id}"]`); if (c && t.points && t.points.length > 1) { const [w, h] = fitCanvas(c, devicePixelRatio || 1); draw25D(c.getContext('2d'), w, h, t, 0, null);
     obliqueCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), s = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }); } });
   // 사진 있는 표지 오른쪽 위: 2D 지도 위 경로(타일이 없으면 경로만 그린 그림)
-  trips.forEach(t => { const c = document.querySelector(`[data-fm="${t.id}"]`); if (!c || !t.points || t.points.length < 2) return; const [w, h] = fitCanvas(c, devicePixelRatio || 1);
+  list.forEach(t => { const c = document.querySelector(`[data-fm="${t.id}"]`); if (!c || !t.points || t.points.length < 2) return; const [w, h] = fitCanvas(c, devicePixelRatio || 1);
     const plain = () => { const g = c.getContext('2d'); g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, w, h); const xs = t.points.map(p => p.lon), ys = t.points.map(p => p.lat), x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0 || 1e-9, sy = Math.max(...ys) - y0 || 1e-9, k = Math.cos(y0 * Math.PI / 180), sc = Math.min((w - 24) / (sx * k), (h - 24) / sy);
       g.lineCap = g.lineJoin = 'round'; g.beginPath(); t.points.forEach((p, i) => { const x = w / 2 + ((p.lon - x0 - sx / 2) * k) * sc, y = h / 2 - (p.lat - y0 - sy / 2) * sc; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = '#ff3b30'; g.lineWidth = 3; g.stroke(); };
     plain(); flatCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), k = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); }); });
-  // 트랙 보기: 가운데 카드 양옆에 이전·다음 카드가 비쳐 보이고, 옆으로 넘기면 부드럽게 다음 카드가 가운데로 온다(스와이프·옆 카드 누르기·PC 마우스 끌기·←→). 가운데 카드를 누르면 재생
-  const pg = $('#cardPager');
-  if (pg) {
-    const cards = [...pg.children], step = () => cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : pg.clientWidth, cur = () => Math.max(0, Math.min(cards.length - 1, Math.round(pg.scrollLeft / Math.max(1, step()))));
-    const go = k => pg.scrollTo({ left: Math.max(0, Math.min(cards.length - 1, k)) * step(), behavior: 'smooth' });
-    const fx = () => { const st = step(), pos = pg.scrollLeft / Math.max(1, st); cards.forEach((c, i) => { const d = Math.min(1, Math.abs(i - pos)); c.style.transform = `scale(${1 - 0.07 * d})`; c.style.opacity = String(1 - 0.35 * d); }); const k = cur(), n = $('#cardCnt'); if (n) n.textContent = `${k + 1} / ${cards.length}`; };
-    pg.addEventListener('scroll', fx, { passive: true }); fx(); requestAnimationFrame(fx);
-    pg.tabIndex = 0; pg.onkeydown = e => { if (e.key === 'ArrowLeft') go(cur() - 1); else if (e.key === 'ArrowRight') go(cur() + 1); };
-    // PC 마우스로 끌어서 넘기기(손가락은 브라우저가 바로 넘긴다). 끌었으면 재생 클릭으로 보지 않는다
-    let x0 = null, l0 = 0, moved = false;
-    pg.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.target.closest('button')) return; x0 = e.clientX; l0 = pg.scrollLeft; moved = false; pg.style.scrollSnapType = 'none'; });
-    window.addEventListener('pointermove', e => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; pg.scrollLeft = l0 - dx; });
-    window.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0, k0 = Math.round(l0 / step()); x0 = null; go(dx < -30 ? k0 + 1 : dx > 30 ? k0 - 1 : k0); setTimeout(() => { pg.style.scrollSnapType = ''; }, 450); });
-    // 옆 카드를 누르면 그 카드를 가운데로 가져온다(재생은 가운데 카드에서만)
-    pg.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; return; } const c = e.target.closest('.tcard'), i = cards.indexOf(c); if (c && i !== cur() && !e.target.closest('[data-more]')) { e.stopPropagation(); e.preventDefault(); go(i); } }, true);
-  }
   // 넘긴 위치에 맞춰 아래 점 표시
-  document.querySelectorAll('[data-slides]').forEach(s => s.addEventListener('scroll', () => {
+  box.querySelectorAll('[data-slides]').forEach(s => s.addEventListener('scroll', () => {
     const k = Math.round(s.scrollLeft / Math.max(1, s.clientWidth)); s.parentElement.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === k));
   }, { passive: true }));
   // PC 마우스로도 끌어서 넘길 수 있게(손가락은 브라우저가 바로 넘긴다). 끌었으면 재생 클릭으로 보지 않는다
-  document.querySelectorAll('[data-slides]').forEach(s => {
+  box.querySelectorAll('[data-slides]').forEach(s => {
     let x0 = null, l0 = 0, moved = false;
     s.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; e.preventDefault(); x0 = e.clientX; l0 = s.scrollLeft; moved = false; s.style.scrollSnapType = 'none'; });
-    window.addEventListener('pointermove', e => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; s.scrollLeft = l0 - dx; });
-    window.addEventListener('pointerup', e => {
+    winOn('pointermove', e => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; s.scrollLeft = l0 - dx; });
+    winOn('pointerup', e => {
       if (x0 == null) return; const dx = e.clientX - x0, w = s.clientWidth, n = s.children.length; x0 = null;
       const k0 = Math.round(l0 / w), k = Math.max(0, Math.min(n - 1, dx < -30 ? k0 + 1 : dx > 30 ? k0 - 1 : k0)); // 조금만 끌어도 다음 장으로
       s.scrollTo({ left: k * w, behavior: 'smooth' }); setTimeout(() => { s.style.scrollSnapType = ''; }, 450);
     });
     s.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   });
-  document.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await Replay.open(+b.dataset.play); showTab('replay'); });
-  document.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, t = trips.find(x => x.id === id); sheetPop(t.name, [
+  box.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await Replay.open(+b.dataset.play); showTab('replay'); });
+  box.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, t = list.find(x => x.id === id); sheetPop(t.name, [
     ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!await IosUI.confirm('이 트립을 삭제할까요?', { ok: '삭제', danger: true })) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
+  };
+  const pg = $('#yearPager');
+  if (pg) {
+    const cards = [...pg.children], step = () => cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : pg.clientWidth, cur = () => Math.max(0, Math.min(cards.length - 1, Math.round(pg.scrollLeft / Math.max(1, step()))));
+    const go = k => pg.scrollTo({ left: Math.max(0, Math.min(cards.length - 1, k)) * step(), behavior: 'smooth' });
+    const fx = () => { const st = step(), pos = pg.scrollLeft / Math.max(1, st); cards.forEach((c, i) => { const d = Math.min(1, Math.abs(i - pos)); c.style.transform = `scale(${1 - 0.07 * d})`; c.style.opacity = String(1 - 0.35 * d); }); };
+    let t0 = 0; // 가운데에 온 카드의 년도로 아래 목록을 바꾼다(넘기는 동안은 잠깐 기다림)
+    const sync = () => { const y = groups[cur()].y; if (y !== +TRIP_Y) { TRIP_Y = String(y); renderList(); } };
+    pg.addEventListener('scroll', () => { fx(); clearTimeout(t0); t0 = setTimeout(sync, 140); }, { passive: true });
+    pg.scrollLeft = Math.max(0, groups.findIndex(g => g.y === +TRIP_Y)) * step(); fx(); requestAnimationFrame(() => { pg.scrollLeft = Math.max(0, groups.findIndex(g => g.y === +TRIP_Y)) * step(); fx(); });
+    pg.onkeydown = e => { if (e.key === 'ArrowLeft') go(cur() - 1); else if (e.key === 'ArrowRight') go(cur() + 1); };
+    // PC 마우스로 끌어서 넘기기(손가락은 브라우저가 바로 넘긴다)
+    let x0 = null, l0 = 0, moved = false;
+    pg.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x0 = e.clientX; l0 = pg.scrollLeft; moved = false; pg.style.scrollSnapType = 'none'; });
+    winOn('pointermove', e => { if (x0 == null) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; pg.scrollLeft = l0 - dx; });
+    winOn('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0, k0 = Math.round(l0 / step()); x0 = null; go(dx < -30 ? k0 + 1 : dx > 30 ? k0 - 1 : k0); setTimeout(() => { pg.style.scrollSnapType = ''; }, 450); });
+    // 옆 카드를 누르면 가운데로 가져온다
+    pg.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; return; } const c = e.target.closest('.ycard'), i = cards.indexOf(c); if (c && i !== cur()) go(i); });
+    renderList();
+  }
 }
 // 트립 제목 바꾸기: 빈 제목·같은 제목은 저장하지 않는다. 다른 이메일의 트립은 바꾸지 않는다
 async function renameTrip(id) {
