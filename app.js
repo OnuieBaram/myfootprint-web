@@ -453,6 +453,7 @@ let importState = { gpx: [], photos: [] };
  * 웹은 화면이 켜져 있고 이 탭이 앞에 있을 때만 위치를 받는다(아이폰 사파리 포함). 그래서 기록 중에는 화면 꺼짐을 막는다(Wake Lock).
  * 화면을 끄거나 다른 앱으로 가면 그동안은 기록되지 않는다. 백그라운드 기록은 안드로이드 앱에서 한다.
  */
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // 아이폰·아이패드(웹은 화면이 꺼지면 기록이 멈춘다)
 const WebRec = {
   KEY: 'webRec', watch: null, lock: null,
   get st() { try { return JSON.parse(localStorage.getItem(this.KEY)) || null; } catch { return null; } },
@@ -534,7 +535,7 @@ const WebRec = {
       : s ? `<div class="gr" style="margin-top:14px"><label class="sRow"><span class="vl">이름</span><input type="text" id="wrName" placeholder="비우면 날짜로"></label></div>
         <button class="primary big" id="wrSave" type="button">저장하고 재생</button>
         <div class="gr" style="margin-top:14px"><button class="sRow act" id="wrResume" type="button">이어서 기록</button><button class="sRow red" id="wrDrop" type="button">기록 버리기</button></div>`
-      : '<button class="recBtn" id="wrStart" type="button" aria-label="기록 시작"><i></i></button><p class="hint" style="text-align:center">화면이 켜져 있는 동안만 기록됩니다. 화면이 꺼져도 기록하려면 안드로이드 앱을 쓰세요. 위치는 이 브라우저 안에만 저장됩니다.</p>'}`;
+      : '<button class="recBtn" id="wrStart" type="button" aria-label="기록 시작"><i></i></button><p class="hint" style="text-align:center">화면이 켜져 있는 동안만 기록됩니다. 화면이 꺼져도 기록하려면 안드로이드 앱을 쓰세요. 위치는 이 브라우저 안에만 저장됩니다.</p>' + (IS_IOS ? `<div class="gr" style="margin-top:14px"><div class="sRow" style="display:block;white-space:normal"><b>아이폰에서 화면을 꺼도 기록하려면</b><p class="hint" style="margin:6px 0 0">App Store에서 <b>Open GPX Tracker</b> 앱을 받아 거기서 기록하세요. 기록이 끝나면 GPX 파일로 내보낸 뒤, 오른쪽 위 ＋의 가져오기에서 불러오면 재생과 영상을 만들 수 있습니다.</p></div></div>` : '')}`;
     this._mapForce = true; this.drawMap();
     if (!on && !this.cur && !this.posBusy && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(q => { if (q.state === 'granted') this.checkPos(); }).catch(() => { }); // 이미 허용돼 있으면 묻지 않고 현재 위치를 받는다
     if (on) this.tick = setInterval(() => { const c = $('#wrClock'); if (c) c.textContent = clock(span()); else clearInterval(this.tick); }, 1000);
