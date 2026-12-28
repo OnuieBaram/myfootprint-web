@@ -1,7 +1,7 @@
 'use strict';
 /* 앱 파일을 기기에 저장해 두는 서비스 워커(웹 설치용). 지도 타일 등 다른 서버 요청은 건드리지 않는다.
  * 파일을 고쳐 올릴 때는 아래 CACHE 이름의 버전을 올린다(옛 저장분이 지워진다). */
-const CACHE = 'myfootprint-v1.19-46';
+const CACHE = 'myfootprint-v1.19-47';
 const SHELL = ['./', 'index.html', 'device-gate.js', 'ios-ui.js', 'app.js', 'core.js', 'license.js', 'autobackup.js', 'sample-data.js', 'sample-routes.js', 'icon.svg', 'manifest.webmanifest', 'privacy.html'];
 
 self.addEventListener('install', e => {
@@ -19,5 +19,5 @@ self.addEventListener('fetch', e => {
     return;
   }
   // 화면·코드는 인터넷이 되면 최신본, 안 되면 저장분
-  e.respondWith(fetch(r).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(r, cp)); } return res; }).catch(() => caches.match(r).then(hit => hit || caches.match('index.html'))));
+  e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(r, cp)); } return res; }).catch(() => caches.match(r).then(hit => hit || caches.match('index.html'))));
 });
