@@ -28,6 +28,7 @@
   header h1 { font-size:18px; line-height:24px; } #pageIcon { display:flex; align-items:center; } header h1 svg { flex:none; width:24px; height:24px; color:var(--accent); }
   #brand { position:absolute; left:50%; top:calc(8px + var(--safeT)); height:43px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; font-size:17px; font-weight:700; letter-spacing:-.01em; white-space:nowrap; pointer-events:none; } #brand img { width:26px; height:26px; border-radius:7px; }
   @media (max-width:340px) { #brand span { display:none; } }
+  @media (max-width:560px) { body[data-tab=import] #brand { display:none; } } /* 새 트립·트립 수정은 왼쪽에 뒤로 단추가 있어 가운데 브랜드는 숨긴다 */
   #hdAdd { display:grid; place-items:center; width:40px; height:40px; min-height:0; padding:0; border-radius:50%; background:var(--accent); color:#fff; }
   #hdBack { display:inline-flex; align-items:center; gap:2px; min-height:44px; padding:0 8px 0 0; background:transparent; color:var(--accent); font-size:16px; }
   nav { position:fixed; z-index:6; top:calc(11px + var(--safeT)); left:50%; transform:translateX(-50%); display:flex; padding:2px; border-radius:11px; background:var(--fill); }

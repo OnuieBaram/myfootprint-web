@@ -110,9 +110,10 @@ function showTab(name) {
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('show', s.id === name));
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (name === 'import' ? 'trips' : name); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   { const nb = document.querySelector(`nav button[data-tab="${name === 'import' ? 'trips' : name}"] svg`); $('#pageIcon').innerHTML = nb ? nb.outerHTML : ''; }
-  $('#pageTitle').textContent = { trips: '트립', import: '새 트립', record: '기록', replay: '재생', settings: '설정' }[name] || '';
+  $('#pageTitle').textContent = { trips: '트립', import: importState.edit ? '트립 수정' : '새 트립', record: '기록', replay: '재생', settings: '설정' }[name] || '';
   $('#hdAdd').hidden = name !== 'trips'; $('#hdBack').hidden = name !== 'import';
   const cr = $('#credit'); if (cr) { cr.hidden = true; const v = $('#appVer'); if (v) v.textContent = APP_VERSION; } // 만든 사람·배포 안내는 설정 페이지에만 있다(트립 페이지에는 두지 않음)
+  if (name !== 'import' && importState.edit) importState = { gpx: [], photos: [] }; // 수정 도중 다른 화면으로 가면 수정 상태를 버린다
   if (name !== 'replay') Replay.stop();
   if (name === 'trips') renderTrips(); if (name === 'import') renderImport(); if (name === 'record') renderRecord(); if (name === 'settings') renderSettings(); if (name === 'replay') Replay.render();
   scrollTo(0, 0);
@@ -124,7 +125,7 @@ async function goTab(name) {
   showTab(name);
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => goTab(b.dataset.tab));
-$('#hdAdd').onclick = () => showTab('import'); $('#hdBack').onclick = () => showTab('trips');
+$('#hdAdd').onclick = () => { if (importState.edit) importState = { gpx: [], photos: [] }; showTab('import'); }; $('#hdBack').onclick = () => showTab('trips');
 
 // ---------- 고르기 창 · 도움말 (?) ----------
 /** 아래에서 올라오는 고르기 창. items = [이름, 할 일, 'on'|'red'|''] */
@@ -183,13 +184,13 @@ let coverUrls = [];
  */
 const COVER_CACHE = new Map();
 function obliqueCover(t, aspect) {
-  const a = Math.max(6, Math.min(16, Math.floor(aspect * 4))), key = t.id + ':' + t.points.length + ':' + a; // 칸 비율(0.25 단위)대로 그려 잘리지 않게
+  const a = Math.max(6, Math.min(16, Math.floor(aspect * 4))), key = t.id + ':' + t.points.length + ':' + (t.points[t.points.length - 1].t | 0) + ':' + a; // 칸 비율(0.25 단위)대로 그려 잘리지 않게
   if (!COVER_CACHE.has(key)) COVER_CACHE.set(key, makeObliqueCover(t.points, a / 4).catch(() => null));
   return COVER_CACHE.get(key);
 }
 /** 2D 지도(위에서 본 위성 지도) 위에 경로만 그린 그림. 사진이 있는 트립 표지의 오른쪽 위 칸 */
 function flatCover(t, aspect) {
-  const a = Math.max(4, Math.min(16, Math.round(aspect * 4))), key = 'g' + t.id + ':' + t.points.length + ':' + a;
+  const a = Math.max(4, Math.min(16, Math.round(aspect * 4))), key = 'g' + t.id + ':' + t.points.length + ':' + (t.points[t.points.length - 1].t | 0) + ':' + a;
   if (!COVER_CACHE.has(key)) COVER_CACHE.set(key, makeFlatCover(t.points, a / 4).catch(() => null));
   return COVER_CACHE.get(key);
 }
@@ -390,7 +391,7 @@ async function renderTrips() {
   });
   box.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await Replay.open(+b.dataset.play); showTab('replay'); });
   box.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, t = list.find(x => x.id === id); sheetPop(t.name, [
-    ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!await IosUI.confirm('이 트립을 삭제할까요?', { ok: '삭제', danger: true })) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
+    ['수정', () => editTrip(id)], ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!await IosUI.confirm('이 트립을 삭제할까요?', { ok: '삭제', danger: true })) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
   };
   const pg = $('#yearPager');
   if (pg) {
@@ -601,17 +602,21 @@ async function addPhotoFiles(files) {
   if (fresh.length < files.length) toast(`이미 있는 사진 ${files.length - fresh.length}장은 건너뛰었습니다.`);
   for (const p of fresh) {
     if (st !== importState) return; if (!st.photos.includes(p)) continue;
-    try {
-      const b = await createImageBitmap(p.f, { resizeWidth: 240, resizeQuality: 'medium' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); b.close();
-      p.url = c.toDataURL('image/jpeg', 0.8);
-    } catch { p.url = false; }
-    const el = document.querySelector(`[data-ph="${p.id}"] .th`); if (el) el.outerHTML = photoThumbHtml(p);
+    await makeThumb(p);
   }
+}
+/** 사진 칸 하나의 썸네일을 만든다(실패하면 미리보기 없음) */
+async function makeThumb(p) {
+  try {
+    const b = await createImageBitmap(p.f, { resizeWidth: 240, resizeQuality: 'medium' }), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); b.close();
+    p.url = c.toDataURL('image/jpeg', 0.8);
+  } catch { p.url = false; }
+  const el = document.querySelector(`[data-ph="${p.id}"] .th`); if (el) el.outerHTML = photoThumbHtml(p);
 }
 const photoThumbHtml = p => p.url ? `<img class="th" src="${p.url}" alt="${esc(p.f.name)}">` : `<span class="th">${p.url === false ? '미리보기 없음' : ''}</span>`;
 
 function renderImport(report) {
-  const st = importState, fs = st.gpx, ph = st.photos, on = fs.filter(x => x.on), join = st.join !== false;
+  const st = importState, fs = st.gpx, ph = st.photos, on = fs.filter(x => x.on), edit = !!st.edit, join = edit || st.join !== false;
   const starts = on.filter(x => x.span).map(x => x.span[0]), mixed = starts.some((t, i) => i && t < starts[i - 1]);
   $('#import').innerHTML = `<div class="gr"><label class="sRow"><span class="vl">이름</span><input type="text" id="imName" placeholder="예: 인왕산" value="${esc(st.name || '')}"></label></div>
     <div class="gh">사진${ph.length ? ` ${ph.length}장` : ''}</div>
@@ -627,9 +632,10 @@ function renderImport(report) {
         ${moveBtnHtml('imT' + x.id, x.type)}
         <button class="icon del" type="button" title="목록에서 빼기" aria-label="${esc(x.f.name)} 빼기">${TRASH_SVG}</button></div>`).join('')}</div>
       <button class="addBtn" id="imGpxBtn" type="button">${PLUS_SVG}GPX 파일 추가</button></div>
-    ${on.length > 1 ? `<div class="seg" style="margin-top:14px" role="group" aria-label="저장 방법"><button class="${join ? 'on' : ''}" aria-pressed="${join}" data-join="1" type="button">하나로 이어 붙이기</button><button class="${join ? '' : 'on'}" aria-pressed="${!join}" data-join="0" type="button">각각 트립으로</button></div>` : ''}
+    ${on.length > 1 && !edit ? `<div class="seg" style="margin-top:14px" role="group" aria-label="저장 방법"><button class="${join ? 'on' : ''}" aria-pressed="${join}" data-join="1" type="button">하나로 이어 붙이기</button><button class="${join ? '' : 'on'}" aria-pressed="${!join}" data-join="0" type="button">각각 트립으로</button></div>` : ''}
     ${on.length > 1 && join ? `<p class="gf">목록 순서대로 이어지고, 파일 사이의 빈 시간은 재생에서 건너뜁니다.${mixed ? ' 기록 시간과 순서가 다른 파일은 시각을 뒤로 옮겨 잇습니다(사진은 원래 촬영 시각으로 맞춤).' : ''}</p>` : ''}
-    <button class="primary big" id="imGo" type="button"${on.length ? '' : ' disabled'}>트립 만들기</button>
+    <button class="primary big" id="imGo" type="button"${on.length ? '' : ' disabled'}>${edit ? '수정 저장' : '트립 만들기'}</button>
+    ${edit ? '<button class="sRow act" id="imCancel" type="button" style="margin-top:10px;width:100%;justify-content:center">수정 취소</button>' : ''}
     <p class="gf">모든 처리는 이 브라우저 안에서만 이루어지며 서버로 전송되지 않습니다.</p>
     <div id="imReport" style="margin-top:14px"></div>`;
   $('#imName').oninput = e => { st.name = e.target.value; };
@@ -644,8 +650,53 @@ function renderImport(report) {
     row.querySelector('.moveBtn').onclick = () => pickMoveType(x.type, k => { x.type = k; renderImport(); });
     dragRow(row, row.querySelector('.grip'), to => { const from = fs.indexOf(x); if (to === from || to < 0 || to >= fs.length) return; fs.splice(from, 1); fs.splice(to, 0, x); renderImport(); const g = document.querySelector(`.gpxRow[data-id="${x.id}"] .grip`); if (g) g.focus(); });
   });
-  $('#imGo').onclick = () => runImport(st.name || '', on.map(x => x.f), ph.map(p => p.f), 9, [], { types: on.map(x => x.type), mode: join ? 'join' : 'each', ordered: true });
+  if ($('#imCancel')) $('#imCancel').onclick = () => { importState = { gpx: [], photos: [] }; showTab('trips'); };
+  $('#imGo').onclick = () => st.edit ? saveEditedTrip() : runImport(st.name || '', on.map(x => x.f), ph.map(p => p.f), 9, [], { types: on.map(x => x.type), mode: join ? 'join' : 'each', ordered: true });
   if (report) $('#imReport').innerHTML = report;
+}
+/**
+ * 트립 수정: "새 트립"과 같은 화면에 저장된 트립을 채워 연다.
+ * 저장된 트립에는 GPX 파일이 남아 있지 않으므로, 이어 붙인 구간(segs)마다 한 줄("구간 1…")로 되살린다.
+ * 줄마다 끄기·순서 바꾸기·활동유형·빼기가 되고, GPX 파일·사진을 더 넣을 수 있다.
+ */
+async function editTrip(id) {
+  const t = await DB.get('trips', id), me = License.user(); if (!t || (me && t.owner && t.owner !== me)) return;
+  const segs = t.segs && t.segs.length ? t.segs : [{ t: t.points[0].t, type: globalMove() }], parts = segs.map(() => []);
+  for (const p of t.points) parts[Core.segIndex(segs, p.t)].push(p);
+  const gpx = [];
+  parts.forEach((pts, i) => {
+    if (!pts.length) return;
+    const g = segs[i], shift = g.shift || 0, plan = !!g.plan, raw = pts.map(q => ({ ...q, t: q.t - (plan ? 0 : shift) })); // 옮겨 둔 시각을 원래 기록 시각으로 되돌림
+    gpx.push({ id: ++importSeq, f: { name: `구간 ${i + 1}` }, saved: true, oldIdx: i, oldStart: Math.min(...pts.map(q => q.t)), on: true, type: g.type, pts: raw, planned: plan,
+      span: plan ? null : Core.trackSpan({ pts: raw }), m: Core.totalDistanceM(raw) });
+  });
+  const photos = (t.photos || []).map(p => ({ id: ++importSeq, saved: p, f: new File([p.blob], p.name || '사진', { type: p.blob.type || 'image/jpeg' }), url: null }));
+  importState = { edit: { id, trip: t, segs }, name: t.name, gpx, photos, join: true };
+  showTab('import');
+  for (const p of photos) { if (importState.photos !== photos) return; await makeThumb(p); }
+}
+/** 수정 저장: 줄 순서대로 구간을 다시 이어 붙이고, 사진은 구간이 옮겨진 만큼 같이 옮긴다 */
+async function saveEditedTrip() {
+  const st = importState, ed = st.edit, on = st.gpx.filter(x => x.on); if (!ed || !on.length) { toast('GPX 구간을 하나 이상 남겨 주세요.'); return; }
+  const parts = on.map(x => ({ row: x, pts: x.pts, planned: x.planned, type: x.type, label: x.f.name }));
+  const arranged = Core.arrangeTracks(parts, Core.planStart(Date.now())), merged = Core.mergeTracks(arranged.map(p => p.pts));
+  if (!merged.length) { toast('경로 점이 없습니다.'); return; }
+  const pts = Core.downsample(Core.smoothElevation(merged), 4000), segs = arranged.map(Core.segOf).sort((a, b) => a.t - b.t);
+  // 저장돼 있던 사진: 속한 구간이 남아 있으면 그 구간이 옮겨진 만큼 시각을 옮긴다. 구간이 빠졌으면 함께 뺀다
+  const keep = []; let dropped = 0;
+  for (const p of st.photos.filter(x => x.saved)) {
+    const oldI = Core.segIndex(ed.segs, p.saved.t), k = arranged.findIndex(a => a.row.oldIdx === oldI);
+    if (k < 0) { dropped++; continue; }
+    const newStart = Math.min(...arranged[k].pts.map(q => q.t)); keep.push({ ...p.saved, t: p.saved.t + (newStart - arranged[k].row.oldStart) });
+  }
+  const exif = []; let unreadable = 0;
+  for (const p of st.photos.filter(x => !x.saved)) { const m = await readPhotoMeta(p.f); if (m) exif.push(m); else unreadable++; }
+  const placed = exif.length ? Core.placePhotos(exif, pts, segs, 9) : { matched: [], unmatched: 0 }, photos = keep.concat(placed.matched).sort((a, b) => a.t - b.t);
+  const name = Core.cleanTripName(st.name || '') || ed.trip.name;
+  await DB.put('trips', { ...ed.trip, name, points: pts, photos, segs, distanceM: Core.movingDistM(pts, segs), gain: Core.elevationGain(pts), durationMin: Core.movingMin(pts, segs) });
+  importState = { gpx: [], photos: [] }; showTab('trips');
+  const note = [dropped ? `빠진 구간의 사진 ${dropped}장은 뺐습니다.` : '', placed.unmatched ? `새 사진 ${placed.unmatched}장은 위치를 찾지 못했습니다.` : '', unreadable ? `촬영 정보 없는 사진 ${unreadable}장` : ''].filter(Boolean).join(' ');
+  toast('트립을 수정했습니다.' + (note ? ' ' + note : ''), note ? 6000 : 2500);
 }
 /** 손잡이를 끌어 줄을 위아래로 옮긴다(마우스·터치 같게). 놓으면 move(새 자리). 키보드는 ↑↓ */
 function dragRow(row, grip, move) {
