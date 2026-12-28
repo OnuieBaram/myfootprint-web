@@ -774,7 +774,7 @@ const PLAY_SVG ='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUS
   GEAR_SVG = '<svg viewBox="0 0 24 24"><path d="M19.1 12.9c0-.3.1-.6.1-.9s0-.6-.1-.9l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1c-.5-.4-1-.7-1.6-.9l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5c-.6.2-1.1.6-1.6.9l-2.4-1a.5.5 0 0 0-.6.2L2.7 8.8a.5.5 0 0 0 .1.6l2 1.6c0 .3-.1.6-.1.9s0 .6.1.9l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1 .7 1.6.9l.4 2.5c0 .2.2.4.5.4h3.8c.2 0 .4-.2.5-.4l.4-2.5c.6-.2 1.1-.6 1.6-.9l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6l-2-1.6zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>';
 const DRONE_SVG ='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9.5" y="10" width="5" height="4" rx="1.2"/><path d="M9.5 11 5.8 7.8M14.5 11l3.7-3.2M9.5 13l-3.7 3.2M14.5 13l3.7 3.2"/><circle cx="4.5" cy="6.5" r="2.2"/><circle cx="19.5" cy="6.5" r="2.2"/><circle cx="4.5" cy="17.5" r="2.2"/><circle cx="19.5" cy="17.5" r="2.2"/></svg>';
 function draw25D(ctx, w, h, trip, progress, icon) {
-  const C = { shadow: 'rgba(0,0,0,.2)', post: 'rgba(136,136,136,.27)', done: '#e8590c', todo: '#868e96' };
+  const C = { shadow: 'rgba(0,0,0,.2)', post: 'rgba(136,136,136,.27)', done: '#ffd200', todo: '#868e96' }; // 지나온 길만 노란색
   const pts = trip.points; ctx.clearRect(0, 0, w, h);
   if (pts.length < 2) return;
   const k = Math.max(Math.min(w, h) / 720, 1), pad = 32 * k;
@@ -1039,6 +1039,8 @@ const Replay = {
         map.setTerrain({ source: 'dem', exaggeration: 1.3 });
         applyLabels(map);
         map.addSource('r', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } });
+        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 옅은 흰 선(노란 선은 지나온 길만)
+        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.6)', 'line-width': 2.5 } });
         map.addLayer({ id: 'r-casing', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': 5 } });
         map.addLayer({ id: 'r', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd200', 'line-width': 3 } });
         this.marker && this.marker.install();
@@ -1078,6 +1080,8 @@ const Replay = {
         map.setTerrain({ source: 'dem', exaggeration: sat ? 1.5 : 1.3 });
         applyLabels(map);
         map.addSource('r', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } });
+        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 옅은 흰 선(노란 선은 지나온 길만)
+        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.6)', 'line-width': 2.5 } });
         map.addLayer({ id: 'r-casing', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': 5 } });
         map.addLayer({ id: 'r', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd200', 'line-width': 3 } });
         this.marker && this.marker.install();
@@ -1223,7 +1227,7 @@ const Replay = {
     const mini = $('#mini'); if (mini) drawMiniRoute(mini, t, p);
     const mv = $('#mover');
     if (this.map3d && this.marker) {
-      const m = this.map3d, at = Core.pathAt(t.points, this.cum(), p); this.marker.setLngLat([at.lon, at.lat]); this.updateCamera(at, !this.playing && !this.recording);
+      const m = this.map3d, at = Core.pathAt(t.points, this.cum(), p); this.marker.setLngLat([at.lon, at.lat]); if (!this.recording) this.syncPassed(at, p); this.updateCamera(at, !this.playing && !this.recording);
       this._overAt = at; this._overHead = this.heading(p, true); this.placeOverlay();
       // Mapbox는 화면을 그리는 순간 지형 높이에 맞춰 카메라를 다시 조정한다. 그 전에 계산한 화면 좌표는 어긋나므로
       // (등산객이 길 밖에 보이던 원인) 지도가 실제로 그려진 직후에 한 번 더 맞춘다.
@@ -1629,9 +1633,13 @@ const Replay = {
   /** 녹화 중에는 지나온 구간만 그린다. upto=null이면 전체 경로 */
   setRoute(upto, tip) {
     const src = this.map3d && this.map3d.getSource('r'); if (!src) return;
+    if (upto == null) this._ri = -1; // 전체 경로로 되돌리면 다음 그릴 때 지나온 길만 다시 그린다
+    try { if (this.map3d.getLayer('rall')) this.map3d.setLayoutProperty('rall', 'visibility', this.recording ? 'none' : 'visible'); } catch { }
     const c = this.trip.points.map(p => [p.lon, p.lat]);
     src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: upto == null ? c : [...c.slice(0, upto + 1), tip] } });
   },
+  /** 재생 중 노란 선은 지나온 길만(안 간 길은 옅은 흰 선) */
+  syncPassed(at, p) { const n = this.trip.points.length, i = Math.floor(Math.min(1, Math.max(0, p)) * (n - 1)); if (i === this._ri || !this.map3d || !this.map3d.getSource('r')) return; this._ri = i; this.setRoute(i, [at.lon, at.lat]); },
   restoreRoute() { if (this.map3d && this.map3d.getTerrain()) this.map3d.setTerrain({ source: 'dem', exaggeration: this.res && this.res.kind === 'KEYLESS_3D' && Settings.mapLook === 'sat' ? 1.5 : 1.3 }); if (this.map3d && this.map3d.getLayer('r-casing')) { this.map3d.setPaintProperty('r', 'line-width', 3); this.map3d.setPaintProperty('r-casing', 'line-width', 5); } this.setRoute(null); this.showMarkerLayers(true); this._lastView = null; this.camBearing = this.camCenter = null; this.paint(); },
 
   showMarkerLayers(on) { const m = this.map3d; for (const id of ['cur-halo', 'cur-dot']) if (m && m.getLayer(id)) m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); },
