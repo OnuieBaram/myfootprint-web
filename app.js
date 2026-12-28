@@ -145,7 +145,7 @@ const HELP = {
   labels: ['지도 글자', () => '<p>"지명만"은 건물·가게·길 이름을 숨기고 산·마을 이름만 보여 줍니다.</p>'],
   season: ['계절 분위기', () => '<p>위성 지도의 색감만 바꿉니다. 실제 그 계절의 사진은 아닙니다.</p>'],
   key: ['Mapbox 키', () => '<p>mapbox.com에서 무료로 받은 공개 토큰(pk.…)을 넣으면 Mapbox 3D 지도로 재생합니다. 넣지 않아도 모든 기본 기능을 쓸 수 있습니다.</p><p>키는 이 브라우저에 암호화(AES-GCM, 추출 불가 키)해 저장하고, 개발자는 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.</p><p>지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 내 키 3D 화면을 영상으로 만들 때 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다.</p>'],
-  keyless: ['키 없이 3D 지도', () => '<p>기본은 켜져 있습니다. 켜 두면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 기록 화면의 평면 지도(tile.openstreetmap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
+  keyless: ['키 없이 3D 지도', () => '<p>기본은 켜져 있습니다. 켜 두면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 기록 화면·트립 목록의 평면 지도(tile.openstreetmap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
   audio: ['배경 음악', () => '<p>이 앱은 음악을 제공하지 않습니다. 선택한 음악의 사용·공유에 대한 저작권 책임은 사용자에게 있습니다.</p><p>재생 화면 설정(⚙)에서 음악의 어느 구간을 쓸지 고를 수 있습니다.</p>'],
   backup: ['백업 파일', () => '<p>내 트립과 사진을 파일 하나(zip)로 저장합니다. 브라우저 데이터를 지우거나 다른 PC·폰으로 옮길 때 "백업 불러오기"로 되살릴 수 있고, 앱에서 만든 백업도 불러올 수 있습니다.</p><p>파일은 이 기기에만 저장되고 밖으로 보내지 않습니다. 이미 있는 트립(이름과 시작 시각이 같음)은 건너뜁니다.</p>'],
   autosave: ['자동 백업', () => '<p>폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다.</p><p>사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다.</p><p>브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p>'],
@@ -189,7 +189,7 @@ function obliqueCover(t, aspect) {
 }
 /** 2D 지도(위에서 본 위성 지도) 위에 경로만 그린 그림. 사진이 있는 트립 표지의 오른쪽 위 칸 */
 function flatCover(t, aspect) {
-  const a = Math.max(4, Math.min(16, Math.round(aspect * 4))), key = 'f' + t.id + ':' + t.points.length + ':' + a;
+  const a = Math.max(4, Math.min(16, Math.round(aspect * 4))), key = 'g' + t.id + ':' + t.points.length + ':' + a;
   if (!COVER_CACHE.has(key)) COVER_CACHE.set(key, makeFlatCover(t.points, a / 4).catch(() => null));
   return COVER_CACHE.get(key);
 }
@@ -201,18 +201,18 @@ async function makeFlatCover(pts, aspect) {
   let z = 3; for (let zz = 14; zz >= 3; zz--) if (wx(lon1, zz) - wx(lon0, zz) <= W - 44 && wy(lat0, zz) - wy(lat1, zz) <= H - 44) { z = zz; break; } // 경로가 칸 안에 들어오는 가장 큰 확대
   const cx = (wx(lon0, z) + wx(lon1, z)) / 2, cy = (wy(lat0, z) + wy(lat1, z)) / 2, left = cx - W / 2, top = cy - H / 2;
   const out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d');
-  g.fillStyle = '#2f3b2f'; g.fillRect(0, 0, W, H); g.filter = 'brightness(1.12) saturate(1.1)';
+  g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, W, H); // 평면 일반 지도(OpenStreetMap)
   const n = 2 ** z, jobs = [];
   for (let ty = Math.floor(top / 256); ty <= Math.floor((top + H) / 256); ty++) for (let tx = Math.floor(left / 256); tx <= Math.floor((left + W) / 256); tx++) {
     if (ty < 0 || ty >= n) continue;
     jobs.push(new Promise(ok => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { g.drawImage(im, tx * 256 - left, ty * 256 - top, 256, 256); ok(1); }; im.onerror = () => ok(0);
-      im.src = `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/${z}/${ty}/${((tx % n) + n) % n}.jpg`; }));
+      im.src = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`; }));
   }
   if (!(await Promise.all(jobs)).some(Boolean)) return null;
-  g.filter = 'none'; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => { const x = wx(p.lon, z) - left, y = wy(p.lat, z) - top; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#ffd200'; g.lineWidth = 3.5; g.stroke();
+  g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => { const x = wx(p.lon, z) - left, y = wy(p.lat, z) - top; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 6.5; g.stroke(); g.strokeStyle = '#ff3b30'; g.lineWidth = 3.5; g.stroke();
   const sx = wx(pts[0].lon, z) - left, sy = wy(pts[0].lat, z) - top; g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 7, 0, 7); g.fill(); g.fillStyle = '#2b8a3e'; g.beginPath(); g.arc(sx, sy, 4.5, 0, 7); g.fill();
-  g.font = '12px sans-serif'; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.8)'; g.shadowColor = '#000'; g.shadowBlur = 2; g.fillText('Sentinel-2 cloudless by EOX', W - 6, H - 6);
+  g.font = '11px sans-serif'; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText('© OpenStreetMap contributors', W - 6, H - 6);
   return out;
 }
 async function makeObliqueCover(pts, aspect) {
@@ -351,8 +351,8 @@ async function renderTrips() {
     obliqueCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), s = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }); } });
   // 사진 있는 표지 오른쪽 위: 2D 지도 위 경로(타일이 없으면 경로만 그린 그림)
   trips.forEach(t => { const c = document.querySelector(`[data-fm="${t.id}"]`); if (!c || !t.points || t.points.length < 2) return; const [w, h] = fitCanvas(c, devicePixelRatio || 1);
-    const plain = () => { const g = c.getContext('2d'); g.fillStyle = '#3b4a3b'; g.fillRect(0, 0, w, h); const xs = t.points.map(p => p.lon), ys = t.points.map(p => p.lat), x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0 || 1e-9, sy = Math.max(...ys) - y0 || 1e-9, k = Math.cos(y0 * Math.PI / 180), sc = Math.min((w - 24) / (sx * k), (h - 24) / sy);
-      g.lineCap = g.lineJoin = 'round'; g.beginPath(); t.points.forEach((p, i) => { const x = w / 2 + ((p.lon - x0 - sx / 2) * k) * sc, y = h / 2 - (p.lat - y0 - sy / 2) * sc; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = '#ffd200'; g.lineWidth = 3; g.stroke(); };
+    const plain = () => { const g = c.getContext('2d'); g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, w, h); const xs = t.points.map(p => p.lon), ys = t.points.map(p => p.lat), x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0 || 1e-9, sy = Math.max(...ys) - y0 || 1e-9, k = Math.cos(y0 * Math.PI / 180), sc = Math.min((w - 24) / (sx * k), (h - 24) / sy);
+      g.lineCap = g.lineJoin = 'round'; g.beginPath(); t.points.forEach((p, i) => { const x = w / 2 + ((p.lon - x0 - sx / 2) * k) * sc, y = h / 2 - (p.lat - y0 - sy / 2) * sc; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.strokeStyle = '#ff3b30'; g.lineWidth = 3; g.stroke(); };
     plain(); flatCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), k = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); }); });
   // 트랙 보기: 가운데 카드 양옆에 이전·다음 카드가 비쳐 보이고, 옆으로 넘기면 부드럽게 다음 카드가 가운데로 온다(스와이프·옆 카드 누르기·PC 마우스 끌기·←→). 가운데 카드를 누르면 재생
   const pg = $('#cardPager');
