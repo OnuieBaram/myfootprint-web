@@ -264,9 +264,10 @@ const PHOTO_ICO = (() => { const w = d => `<svg viewBox="0 0 24 24" width="20" h
   pop: w('<path d="M12 21s-6-5.5-6-10a6 6 0 0112 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>'), fade: w('<circle cx="12" cy="12" r="8" stroke-dasharray="2.2 3"/><circle cx="12" cy="12" r="3.5"/>'),
   slide: w('<path d="M21 12H8m4-4l-4 4 4 4"/><path d="M3 5v14"/>'), zoom: w('<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4M11 8v6M8 11h6"/>'),
   drop: w('<path d="M12 3v13m-5-5l5 5 5-5"/><path d="M5 21h14"/>'), rise: w('<path d="M12 21V8m-5 5l5-5 5 5"/><path d="M5 3h14"/>'),
-  spin: w('<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>'), flip: w('<path d="M12 3v18"/><path d="M9 7l-6 5 6 5zM15 7l6 5-6 5z"/>') }; })();
+  spin: w('<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>'), flip: w('<path d="M12 3v18"/><path d="M9 7l-6 5 6 5zM15 7l6 5-6 5z"/>'),
+  random: w('<path d="M3 7h3.5c3 0 4 2 5.5 5s2.5 5 5.5 5H21M3 17h3.5c1.4 0 2.4-.4 3.2-1.2M14.3 8.2c.8-.7 1.8-1.2 3.2-1.2H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/>') }; })();
 /** 사진 나타나기 효과와 사진 보는 시간(재생 설정·전체 설정·영상 만들기에서 같은 목록) */
-const PHOTO_STYLE_OPTS = [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기'], ['zoom', '확대되며 나타나기'], ['drop', '위에서 떨어지기'], ['rise', '아래에서 올라오기'], ['spin', '돌며 나타나기'], ['flip', '뒤집히며 나타나기']], PHOTO_SEC_OPTS = [[1, '1초'], [2, '2초'], [3, '3초'], [4, '4초'], [5, '5초']];
+const PHOTO_STYLE_OPTS = [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기'], ['zoom', '확대되며 나타나기'], ['drop', '위에서 떨어지기'], ['rise', '아래에서 올라오기'], ['spin', '돌며 나타나기'], ['flip', '뒤집히며 나타나기'], ['random', '랜덤']], PHOTO_SEC_OPTS = [[1, '1초'], [2, '2초'], [3, '3초'], [4, '4초'], [5, '5초']];
 const RD_FALLBACK = { speed: 1, len: 'auto', camMode: 'auto', zoomSat: 14.1, zoomMap: 15.3, wideShare: 0.35, widePitch: 40, look: 'sat', labels: 'place', season: '', orient: 'land', photoStyle: 'pop', photoSec: 3 };
 function rdGet() { let s = {}; try { s = JSON.parse(localStorage.getItem('replayDefaults') || '{}'); } catch { } const r = { ...RD_FALLBACK, ...s }; if (r.zoomSat === 14.9) r.zoomSat = RD_FALLBACK.zoomSat; if (r.zoomMap === 16.1) r.zoomMap = RD_FALLBACK.zoomMap; return r; } // 예전 기본 거리로 저장된 값은 새 기본(더 멀리)으로
 /** 전체 설정의 영상 방향·사진 나타나기·사진 보는 시간을 지금 재생·영상 설정에 반영한다(바꾸면 바로 적용) */
@@ -330,8 +331,11 @@ async function renderTrips() {
     if (urls.length) return `<div class="cover split" title="재생"><div class="cL" data-play="${t.id}"><canvas data-cv="${t.id}"></canvas></div>
       <div class="cR"><div class="cM" data-play="${t.id}"><canvas data-fm="${t.id}"></canvas></div><div class="cP" data-play="${t.id}"><img src="${urls[0]}" alt="" loading="lazy"><span class="cnt">${PHOTO_SVG}${t.photos.length}장</span></div></div></div>`;
     return `<div class="cover" title="재생"><div class="slides" data-slides="${t.id}"><div class="sl" data-play="${t.id}"><canvas data-cv="${t.id}"></canvas></div></div></div>`; };
-  const dateLine = t => `${t.points && t.points.length ? fmtDay(t.points[0].t) + ' · ' : ''}${tripTypeLabel(t)} · 사진 ${t.photos.length}장`;
-  const stats = t => `<span>${fmtKm(t.distanceM)}</span><span>${fmtDur(t.durationMin)}</span><span>상승 ${Math.round(t.gain)} m</span>`;
+  // 날짜 글자 + 활동유형 아이콘(여러 개면 나란히) + 사진 아이콘과 장수
+  const typeIcons = t => { const ks = t.segs && t.segs.length ? [...new Set(t.segs.map(x => normMove(x.type)))] : [globalMove()]; return `<span class="tyI" title="${esc(tripTypeLabel(t))}">${ks.map(k => `<img class="mvI" src="${moveIconSrc(k)}" alt="${esc(moveName(k))}">`).join('')}${Core.hasPlan(t.segs) ? '<small>계획 경로</small>' : ''}</span>`; };
+  const dateLine = t => `${t.points && t.points.length ? `<span>${fmtDay(t.points[0].t)}</span>` : ''}${typeIcons(t)}<span class="phI">${statIc('photo', '사진 수')}${t.photos.length}장</span>`;
+  const stats = t => `<span>${statIc('dist', '거리')}${fmtKm(t.distanceM)}</span><span>${statIc('time', '시간')}${fmtDur(t.durationMin)}</span><span>${statIc('alt', '상승 고도')}${Math.round(t.gain)} m</span><span>${statIc('photo', '사진 수')}${t.photos.length}장</span>`;
+  const listDate = t => `${t.points && t.points.length ? `<span>${fmtDay(t.points[0].t)}</span>` : ''}${typeIcons(t)}`;
   // 재생은 표지·제목을 누르면 되고, 제목 바꾸기·삭제는 … 단추에 모은다
   const acts = t => `<button class="icon" data-more="${t.id}" title="더 보기" aria-label="${esc(t.name)} 더 보기: 제목 바꾸기, 삭제">${MORE_SVG}</button>`;
   // 년도별 통계 카드(옆으로 넘김). 가운데 카드의 년도에 해당하는 트립만 아래에 보여 준다. 년도는 트립의 시작 시각 기준(없으면 만든 해)
@@ -359,7 +363,7 @@ async function renderTrips() {
     coverUrls.forEach(u => URL.revokeObjectURL(u)); coverUrls = [];
     box.innerHTML = card ? `<div class="cardList">${list.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
         <dl class="nums" data-play="${t.id}"><div><dt>${statIc('dist', '거리')}</dt><dd>${fmtKm(t.distanceM)}</dd></div><div><dt>${statIc('time', '시간')}</dt><dd>${fmtDur(t.durationMin)}</dd></div><div><dt>${statIc('alt', '상승 고도')}</dt><dd>${Math.round(t.gain)} m</dd></div></dl></div>`).join('')}</div>`
-      : `<div class="tlist">${list.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`;
+      : `<div class="tlist">${list.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${listDate(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`;
   // 표지 첫 장: 먼저 경로 그림을 그려 두고, 위성 지도를 45도로 본 그림이 준비되면 바꾼다(오프라인이면 경로 그림 그대로)
   list.forEach(t => { const c = document.querySelector(`[data-cv="${t.id}"]`); if (c && t.points && t.points.length > 1) { const [w, h] = fitCanvas(c, devicePixelRatio || 1); draw25D(c.getContext('2d'), w, h, t, 0, null);
     obliqueCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), s = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }); } });
@@ -1443,7 +1447,7 @@ const Replay = {
     const e = this.pf[k], o = Settings.video, ov = $('#photoOverlay'), wrap = $('#mapwrap'); this.shown[k] = true;
     this.hold = { k, el: 0, dur: o.photoSec * 1000 }; if (!ov) return;
     let dx = 0, dy = 0; if (this.map3d) { try { const q = this.map3d.project([e.lon, e.lat]); dx = q.x - wrap.clientWidth / 2; dy = q.y - 52 - wrap.clientHeight * 0.46; } catch { } }
-    ov.className = o.photoStyle; ov.style.setProperty('--dx', dx + 'px'); ov.style.setProperty('--dy', dy + 'px');
+    const pst = Core.pickPhotoStyle(o.photoStyle, Math.random() * 1e6 | 0); ov.className = pst; ov.style.setProperty('--dx', dx + 'px'); ov.style.setProperty('--dy', dy + 'px');
     ov.querySelector('img').src = this.photoUrl(e.ph); ov.querySelector('div').textContent = `사진 ${e.i + 1} / ${this.pf.length}`;
     void ov.offsetWidth; ov.classList.add('show');
   },
@@ -1784,7 +1788,7 @@ const Replay = {
       let px = (q.x * ratio - ox) * s, py = (q.y * ratio - oy) * s - 52; if (px < 0 || px > W || py < 0 || py > H - 30) { px = W / 2; py = H - 80; }
       const grow = Math.min(1, fr.u / 0.35), back = Math.min(1, (1 - fr.u) / 0.2), v = Math.min(grow, back);
       const k = v >= 1 ? 1 : (grow < back ? 1 + 2.2 * (v - 1) ** 3 + 1.2 * (v - 1) ** 2 : v * v * (3 - 2 * v)); // 커질 때는 살짝 튀어오른다
-      const mix = (a, b) => a + (b - a) * k, style = Settings.video.photoStyle, ease = v * v * (3 - 2 * v);
+      const mix = (a, b) => a + (b - a) * k, style = Core.pickPhotoStyle(Settings.video.photoStyle, fr.photo), ease = v * v * (3 - 2 * v);
       let w = Math.max(36, mix(36, PW)), h = Math.max(36, mix(36, PH)), cx = mix(px, W / 2), cy = mix(py, H / 2 - 12) - Math.sin(Math.PI * Math.min(1, v)) * 40, r = Math.max(8, 18 * (1 - k));
       let rot = 0, alpha = 1;
       if (style !== 'pop') {

@@ -213,7 +213,9 @@
   // ---------- 영상 옵션 ----------
   Core.VIDEO_SPEEDS = { slow: 9, normal: 6, fast: 3.5 };       // 1 km를 이동하는 영상 시간(초)
   Core.VIDEO_PHOTO_SECS = [1, 2, 3, 4, 5];
-  Core.VIDEO_PHOTO_STYLES = ['pop', 'fade', 'slide', 'zoom', 'drop', 'rise', 'spin', 'flip'];
+  /** 'random' 이면 사진 번호(또는 무작위 수)로 실제 효과 하나를 고른다 */
+  Core.pickPhotoStyle = (s, n) => { if (s !== 'random') return s; const L = Core.VIDEO_PHOTO_STYLES.filter(x => x !== 'random'); return L[Math.abs(Math.floor(n * 5 + 2)) % L.length]; };
+  Core.VIDEO_PHOTO_STYLES = ['pop', 'fade', 'slide', 'zoom', 'drop', 'rise', 'spin', 'flip', 'random']; // random = 사진마다 위 효과 중 하나를 무작위로
   Core.VIDEO_HEIGHTS = { low: 0.6, normal: 0, high: -0.7 };    // 지도 확대 가감(작을수록 높이서)
   Core.videoOptions = function (o = {}) {
     return {

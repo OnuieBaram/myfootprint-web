@@ -176,7 +176,8 @@
   #trips .trow .tMain { flex:1; min-width:0; }
   #trips .trow .tName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #trips .trow .tDate, #trips .trow .tStats { font-size:13px; color:var(--muted); }
-  #trips .trow .tStats span { margin-right:10px; }
+  #trips .tDate { display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px; } #trips .tDate .tyI, #trips .tDate .phI { display:inline-flex; align-items:center; gap:3px; } #trips .tDate img.mvI { width:18px; height:18px; opacity:.8; } #trips .tDate small { font-size:12px; } #trips .tDate .phI .sti svg { width:16px; height:16px; }
+  #trips .trow .tStats { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:2px; } #trips .trow .tStats span { display:inline-flex; align-items:center; gap:4px; color:var(--fg); font-weight:600; } #trips .trow .tStats .sti { color:var(--muted); } #trips .trow .tStats .sti svg { width:16px; height:16px; }
   #trips .list { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; margin-top:14px; }
   #trips .tcard { background:#fff; border-radius:18px; overflow:hidden; }
   #trips .tMain { cursor:pointer; }
@@ -189,15 +190,15 @@
   /* 년도 통계 카드(옆으로 넘김) + 고른 년도의 트립을 아래에 */
   #trips .yearNav { margin-top:14px; }
   #trips .yearPager { display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch; outline:none; padding:2px 0; }
-  #trips .yearPager::before, #trips .yearPager::after { content:""; flex:0 0 calc(11% - 12px); min-height:46px; }
+  #trips .yearPager::before, #trips .yearPager::after { content:""; flex:0 0 calc(25% - 12px); min-height:46px; }
   #trips .yearPager::-webkit-scrollbar { display:none; }
-  #trips .ycard { flex:0 0 78%; scroll-snap-align:center; background:#ececef; color:var(--muted); border-radius:14px; padding:9px 12px 7px; will-change:transform; cursor:pointer; transition:background .2s; } /* 가운데(선택) 카드만 앱 초록빛 아주 옅게, 나머지는 흐리게 */
+  #trips .ycard { flex:0 0 50%; min-width:0; scroll-snap-align:center; background:#ececef; color:var(--muted); border-radius:14px; padding:9px 10px 7px; will-change:transform; cursor:pointer; transition:background .2s; } /* 가운데(선택) 카드만 앱 초록빛 아주 옅게, 나머지는 흐리게 */
   #trips .ycard.sel { background:#e4efe7; color:var(--fg); }
   #trips .ycard .yTop { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:6px; }
-  #trips .ycard .yl, #trips .ycard .yr { display:flex; align-items:center; gap:4px; } #trips .ycard .yr { justify-content:flex-end; } #trips .ycard .yl b, #trips .ycard .yr b { font-size:14px; font-weight:600; white-space:nowrap; }
-  #trips .ycard .yy { font-size:18px; font-weight:700; letter-spacing:-.01em; }
+  #trips .ycard .yl, #trips .ycard .yr { display:flex; align-items:center; gap:4px; } #trips .ycard .yr { justify-content:flex-end; } #trips .ycard .yl b, #trips .ycard .yr b { font-size:13px; font-weight:600; white-space:nowrap; }
+  #trips .ycard .yy { font-size:16px; font-weight:700; letter-spacing:-.01em; }
   #trips .ycard .sti svg { width:17px; height:17px; }
-  #trips .ycard .nums { display:flex; justify-content:space-between; gap:6px; padding:6px 0 2px; } #trips .ycard .nums dd { font-size:14px; font-weight:600; white-space:nowrap; } #trips .ycard .nums > div { display:flex; align-items:center; gap:4px; } #trips .ycard .nums dt { display:flex; flex:none; } #trips .ycard .nums dt, #trips .ycard .nums dd { color:inherit; } #trips .ycard .sti { color:inherit; opacity:.75; }
+  #trips .ycard .nums { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 6px; padding:6px 0 2px; } #trips .ycard .nums dd { font-size:13px; font-weight:600; white-space:nowrap; } #trips .ycard .nums > div { display:flex; align-items:center; gap:4px; } #trips .ycard .nums dt { display:flex; flex:none; } #trips .ycard .nums dt, #trips .ycard .nums dd { color:inherit; } #trips .ycard .sti { color:inherit; opacity:.75; }
   #trips .yearPager.one::before, #trips .yearPager.one::after { background:#ececef; opacity:.6; border-radius:14px; } /* 년도가 하나뿐이면 양옆에 빈 카드 */
   #trips #tripList { margin-top:16px; }
   #trips .cardList { display:flex; flex-direction:column; gap:14px; }
