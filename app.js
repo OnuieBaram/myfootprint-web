@@ -267,6 +267,30 @@ const PHOTO_ICO = (() => { const w = d => `<svg viewBox="0 0 24 24" width="20" h
   drop: w('<path d="M12 3v13m-5-5l5 5 5-5"/><path d="M5 21h14"/>'), rise: w('<path d="M12 21V8m-5 5l5-5 5 5"/><path d="M5 3h14"/>'),
   spin: w('<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>'), flip: w('<path d="M12 3v18"/><path d="M9 7l-6 5 6 5zM15 7l6 5-6 5z"/>'),
   random: w('<path d="M3 7h3.5c3 0 4 2 5.5 5s2.5 5 5.5 5H21M3 17h3.5c1.4 0 2.4-.4 3.2-1.2M14.3 8.2c.8-.7 1.8-1.2 3.2-1.2H21"/><path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/>') }; })();
+/**
+ * 재생 화면 사진 나타나기: 효과마다 시작 모양 → 보이는 모양. CSS 전환 대신 Web Animations로 움직인다.
+ * CSS 전환은 기기의 '애니메이션 제거·움직임 줄이기'(prefers-reduced-motion)에서 꺼져 사진이 그냥 나타났고(앱에서 확인),
+ * 시작 모양을 넣자마자 보이게 해 앞 사진과 다른 효과(랜덤)는 시작 위치가 틀어졌다. 사용자가 고른 효과이므로 늘 보여 준다.
+ */
+const PHOTO_IN = (s, dx, dy) => { const C = 'translate(-50%,-50%)';
+  return { pop: [`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.06)`, `${C} scale(1)`], fade: [`${C} scale(1)`, `${C} scale(1)`],
+    slide: ['translate(calc(-50% + 130%), -50%) scale(1)', `${C} scale(1)`], zoom: [`${C} scale(.5)`, `${C} scale(1)`],
+    drop: ['translate(-50%, calc(-50% - 140%)) scale(1)', `${C} scale(1)`], rise: ['translate(-50%, calc(-50% + 140%)) scale(1)', `${C} scale(1)`],
+    spin: [`${C} rotate(-270deg) scale(.2)`, `${C} rotate(0deg) scale(1)`], flip: [`${C} perspective(900px) rotateY(90deg)`, `${C} perspective(900px) rotateY(0deg)`] }[s] || [`${C} scale(.96)`, `${C} scale(1)`]; };
+function playPhotoIn(ov, style, dx, dy) {
+  ov.getAnimations().forEach(a => a.cancel());
+  ov.style.transition = 'none'; ov.className = style + ' show'; // 끝 모양은 CSS(.show)와 같다. 움직임은 아래 애니메이션이 맡는다
+  if (!ov.animate) return;
+  const [from, to] = PHOTO_IN(style, dx, dy);
+  ov.animate({ transform: [from, to] }, { duration: 550, easing: 'cubic-bezier(.2,1.1,.4,1)' });
+  ov.animate({ opacity: [0, 1] }, { duration: 400, easing: 'ease-out' });
+}
+function photoOut(ov) {
+  ov.getAnimations().forEach(a => a.cancel());
+  if (!ov.classList.contains('show')) return;
+  if (ov.animate) ov.animate({ opacity: [1, 0] }, { duration: 400, easing: 'ease-in' });
+  ov.classList.remove('show');
+}
 /** 사진 나타나기 효과와 사진 보는 시간(재생 설정·전체 설정·영상 만들기에서 같은 목록) */
 const PHOTO_STYLE_OPTS = [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기'], ['zoom', '확대되며 나타나기'], ['drop', '위에서 떨어지기'], ['rise', '아래에서 올라오기'], ['spin', '돌며 나타나기'], ['flip', '뒤집히며 나타나기'], ['random', '랜덤']], PHOTO_SEC_OPTS = [[1, '1초'], [2, '2초'], [3, '3초'], [4, '4초'], [5, '5초']];
 const RD_FALLBACK = { speed: 1, len: 'auto', camMode: 'auto', zoomSat: 14.1, zoomMap: 15.3, wideShare: 0.35, widePitch: 40, look: 'sat', labels: 'place', season: '', orient: 'land', photoStyle: 'pop', photoSec: 3 };
@@ -1499,11 +1523,11 @@ const Replay = {
     const e = this.pf[k], o = Settings.video, ov = $('#photoOverlay'), wrap = $('#mapwrap'); this.shown[k] = true;
     this.hold = { k, el: 0, dur: o.photoSec * 1000 }; if (!ov) return;
     let dx = 0, dy = 0; if (this.map3d) { try { const q = this.map3d.project([e.lon, e.lat]); dx = q.x - wrap.clientWidth / 2; dy = q.y - 52 - wrap.clientHeight * 0.46; } catch { } }
-    const pst = Core.pickPhotoStyle(o.photoStyle, Math.random() * 1e6 | 0); ov.className = pst; ov.style.setProperty('--dx', dx + 'px'); ov.style.setProperty('--dy', dy + 'px');
+    const pst = Core.pickPhotoStyle(o.photoStyle, Math.random() * 1e6 | 0);
     ov.querySelector('img').src = this.photoUrl(e.ph); ov.querySelector('div').textContent = `사진 ${e.i + 1} / ${this.pf.length}`;
-    void ov.offsetWidth; ov.classList.add('show');
+    playPhotoIn(ov, pst, dx, dy);
   },
-  endHold() { this.hold = null; const ov = $('#photoOverlay'); if (ov) ov.classList.remove('show'); },
+  endHold() { this.hold = null; const ov = $('#photoOverlay'); if (ov) photoOut(ov); },
 
   /** 시작 연출: 전체 경로를 위에서 보여 준 뒤(제목·요약 카드) 시작점으로 날아간다. 약 4.5초 */
   stepIntro() { const k0 = Math.min(1, Math.max(0, (this.introT - 1500) / 3000)); this.introK = this.introT >= 4500 ? 1 : k0 * k0 * (3 - 2 * k0); },

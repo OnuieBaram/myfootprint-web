@@ -1,7 +1,7 @@
 'use strict';
 /* 앱 파일을 기기에 저장해 두는 서비스 워커(웹 설치용). 지도 타일 등 다른 서버 요청은 건드리지 않는다.
  * 파일을 고쳐 올릴 때는 아래 CACHE 이름의 버전을 올린다(옛 저장분이 지워진다). */
-const CACHE = 'myfootprint-v1.21-1';
+const CACHE = 'myfootprint-v1.21-2';
 const SHELL = ['./', 'index.html', 'device-gate.js', 'ios-ui.js', 'app.js', 'core.js', 'license.js', 'autobackup.js', 'sample-data.js', 'sample-routes.js', 'icon.svg', 'manifest.webmanifest', 'privacy.html'];
 
 self.addEventListener('install', e => {
