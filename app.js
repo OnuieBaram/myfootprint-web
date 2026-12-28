@@ -130,7 +130,7 @@ $('#hdAdd').onclick = () => showTab('import'); $('#hdBack').onclick = () => show
 /** 아래에서 올라오는 고르기 창. items = [이름, 할 일, 'on'|'red'|''] */
 function sheetPop(title, items) {
   const back = document.activeElement, bg = document.createElement('div'); bg.className = 'sheetPop';
-  bg.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><p>${esc(title)}</p>${items.map(([t, , c], i) => `<button type="button" data-i="${i}" class="${c || ''}">${esc(t)}</button>`).join('')}</div><div class="box"><button type="button"><b>취소</b></button></div>`;
+  bg.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><p>${esc(title)}</p>${items.map(([t, , c, icon], i) => `<button type="button" data-i="${i}" class="${c || ''}">${icon ? `<span class="optIc">${icon}</span>` : ''}${esc(t)}</button>`).join('')}</div><div class="box"><button type="button"><b>취소</b></button></div>`;
   const key = e => { if (e.key === 'Escape') close(); }, close = () => { bg.remove(); document.removeEventListener('keydown', key); if (back && back.isConnected) back.focus(); };
   bg.onclick = e => { const b = e.target.closest('button'); if (e.target !== bg && !b) return; close(); if (b && b.dataset.i) items[+b.dataset.i][1](); };
   document.addEventListener('keydown', key); (document.fullscreenElement || document.body).appendChild(bg); (bg.querySelector('.on') || bg.querySelector('button')).focus();
@@ -259,6 +259,12 @@ const APP_VERSION = '1.19';
 const wideShare = () => { const v = parseFloat(localStorage.getItem('wideShare')); return isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.35; };
 // ---------- 재생 기본값(전체 설정) ----------
 /** 재생 설정과 같은 항목의 '전체 설정' 값. 재생 화면의 현재 값과 서로 복사한다(전체설정에 적용하기 / 전체설정으로 적용하기) */
+/** 사진 나타나기(보여주는 방법) 효과마다 작은 선 아이콘 */
+const PHOTO_ICO = (() => { const w = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; return {
+  pop: w('<path d="M12 21s-6-5.5-6-10a6 6 0 0112 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>'), fade: w('<circle cx="12" cy="12" r="8" stroke-dasharray="2.2 3"/><circle cx="12" cy="12" r="3.5"/>'),
+  slide: w('<path d="M21 12H8m4-4l-4 4 4 4"/><path d="M3 5v14"/>'), zoom: w('<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4M11 8v6M8 11h6"/>'),
+  drop: w('<path d="M12 3v13m-5-5l5 5 5-5"/><path d="M5 21h14"/>'), rise: w('<path d="M12 21V8m-5 5l5-5 5 5"/><path d="M5 3h14"/>'),
+  spin: w('<path d="M20 12a8 8 0 11-3-6.2"/><path d="M20 4v5h-5"/>'), flip: w('<path d="M12 3v18"/><path d="M9 7l-6 5 6 5zM15 7l6 5-6 5z"/>') }; })();
 /** 사진 나타나기 효과와 사진 보는 시간(재생 설정·전체 설정·영상 만들기에서 같은 목록) */
 const PHOTO_STYLE_OPTS = [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기'], ['zoom', '확대되며 나타나기'], ['drop', '위에서 떨어지기'], ['rise', '아래에서 올라오기'], ['spin', '돌며 나타나기'], ['flip', '뒤집히며 나타나기']], PHOTO_SEC_OPTS = [[1, '1초'], [2, '2초'], [3, '3초'], [4, '4초'], [5, '5초']];
 const RD_FALLBACK = { speed: 1, len: 'auto', camMode: 'auto', zoomSat: 14.1, zoomMap: 15.3, wideShare: 0.35, widePitch: 40, look: 'sat', labels: 'place', season: '', orient: 'land', photoStyle: 'pop', photoSec: 3 };
@@ -892,7 +898,7 @@ const Replay = {
         <div id="endCard"><h2>${esc(t.name)}</h2><div class="d">${fmtDay(t.points[0].t)} · ${this.moveLabel()}</div>
           <div class="sum"><div><span>거리</span>${fmtKm(t.distanceM)}</div><div><span>시간</span>${fmtDur(t.durationMin)}</div><div><span>누적 상승</span>${gain} m</div><div><span>사진</span>${t.photos.length}장</div></div></div>
         <div id="photoOverlay"><img><div></div></div>
-        <div class="mapTop"><button id="mapBack" class="ovBtn" type="button" title="트립 목록" aria-label="트립 목록으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b>${esc(t.name)}</b>
+        <div class="mapTop"><button id="mapBack" class="ovBtn" type="button" title="트립 목록" aria-label="트립 목록으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="grow"></span>
           <button id="fsBtn" class="ovBtn" type="button" title="전체화면 (Esc로 나가기)" aria-label="전체화면">${FS_SVG}</button><button id="gearBtn" class="ovBtn" type="button" title="재생 설정" aria-label="재생 설정">${GEAR_SVG}</button></div>
         <div id="setPanel">${this.panelHtml(res, reasonText)}</div>
       </div>
@@ -1779,9 +1785,10 @@ function enhanceSelect(s) {
     ui = document.createElement('div'); ui.className = 'ddPick';
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ddBtn'; btn.setAttribute('aria-haspopup', 'dialog');
     const title = () => s.getAttribute('aria-label') || s.title || (s.previousElementSibling && s.previousElementSibling.tagName === 'LABEL' ? s.previousElementSibling.textContent.trim() : '') || '선택';
-    btn.onclick = () => sheetPop(title(), opts.map(o => [o.t, () => { pick(o.v); btn.focus(); }, o.v === s.value ? 'on' : '']));
+    const icoOf = v => opts.every(o => PHOTO_ICO[o.v]) ? PHOTO_ICO[v] : ''; // 사진 나타나기 선택칸은 효과 아이콘을 글자 옆에 보여 준다
+    btn.onclick = () => sheetPop(title(), opts.map(o => [o.t, () => { pick(o.v); btn.focus(); }, o.v === s.value ? 'on' : '', icoOf(o.v)]));
     ui.append(btn);
-    sync = () => { const o = opts.find(x => x.v === s.value) || opts[0]; btn.innerHTML = `<span>${esc(s.closest('.sRow') ? split(o.t)[0] : o.t)}</span><i aria-hidden="true"></i>`; if (s.getAttribute('aria-label')) btn.setAttribute('aria-label', s.getAttribute('aria-label') + ' ' + o.t); };
+    sync = () => { const o = opts.find(x => x.v === s.value) || opts[0]; btn.innerHTML = `<span>${icoOf(o.v) ? `<b class="optIc">${icoOf(o.v)}</b>` : ''}${esc(s.closest('.sRow') ? split(o.t)[0] : o.t)}</span><i aria-hidden="true"></i>`; if (s.getAttribute('aria-label')) btn.setAttribute('aria-label', s.getAttribute('aria-label') + ' ' + o.t); };
   }
   s.hidden = true; s.after(ui); s.addEventListener('change', sync); s._pickSync = sync; sync();
 }
