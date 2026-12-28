@@ -3,12 +3,10 @@
  * 사용 등록·로그인. 서버·메일·인증번호 없이 이 기기(브라우저) 안에서만 확인한다(앱 License.kt와 같은 규칙).
  * - 등록: 이메일·비밀번호에서 "키값"(PBKDF2)을 만들어 이 기기에 저장한다. 비밀번호 자체는 어디에도 보내거나 저장하지 않는다.
  * - 로그인: 입력한 비밀번호의 키값이 저장된 키값과 같아야 한다. 이메일마다 따로 등록되며 트립은 이메일별로 나뉜다.
- * - 사용 기간: 이 버전은 LicenseConfig.expires까지 쓸 수 있다. 다음 해에는 새 버전을 받아야 한다.
+ * - 사용 기간: 제한 없음. (기한이 있는 것은 Mapbox 3D 지도의 게스트 키뿐이다)
  * - 한계: 앱 코드를 직접 고쳐 확인을 없애는 것까지는 막지 못한다.
  */
 const LicenseConfig = {
-  expires: '2027-12-31', // 이 버전을 쓸 수 있는 마지막 날. 앱 License.kt의 EXPIRES와 같게 둔다
-  warnDays: 30,
   minPw: 8,
   maxPw: 20,
 };
@@ -32,8 +30,8 @@ const License = (() => {
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('MyFootPrint-login-v1:' + normEmail(email)), iterations: 300000, hash: 'SHA-256' }, km, 256);
     return b64u.enc(new Uint8Array(bits));
   }
-  /** 남은 날(0 = 마지막 날, 음수 = 끝남) */
-  const daysLeft = now => dayNum(LicenseConfig.expires) - dayNum(now || today());
+  /** 사용 기간은 제한이 없다(늘 충분히 남음) */
+  const daysLeft = () => Infinity;
   /** 오늘 날짜. 기기 날짜를 과거로 돌려 사용 기간을 늘리는 것을 막으려고 마지막으로 본 날짜보다 앞서지 않게 한다 */
   function effectiveToday() {
     const t = today(); let seen = ''; try { seen = localStorage.getItem(SEEN) || ''; } catch { }
@@ -45,23 +43,30 @@ const License = (() => {
   const load = () => jget(KEY, null);
   const save = r => localStorage.setItem(KEY, JSON.stringify(r));
   const accounts = () => jget(ACCTS, {});
+  const PROF = 'mfp_profiles';
+  /** 가입 정보: 이름과 가입일시(UTC ISO-8601). 나중에 서버에서 가입 정보를 관리할 때 로그인과 함께 주고받는다. 예전 가입자는 joinedAt 이 ''. */
+  const profile = e => { const k = normEmail(e); if (!hasAccount(k)) return null; const p = jget(PROF, {})[k] || {}; return { email: k, name: p.name || '', joinedAt: p.joinedAt || '' }; };
   const hasAccount = e => Object.prototype.hasOwnProperty.call(accounts(), normEmail(e));
   function setLogin(email, keep) { save({ email: normEmail(email), keep: !!keep }); sessionStorage.setItem(SES_EM, normEmail(email)); }
-  /** 새로 등록(같은 이메일이 있으면 비밀번호를 바꾼다) */
-  function register(email, kv, keep) { const a = accounts(); a[normEmail(email)] = kv; localStorage.setItem(ACCTS, JSON.stringify(a)); setLogin(email, keep); }
+  /** 새로 등록(같은 이메일이 있으면 비밀번호를 바꾼다. 이때 처음 가입일시는 그대로 둔다) */
+  function register(email, kv, keep, name) {
+    const k = normEmail(email), old = profile(k), a = accounts(), ps = jget(PROF, {});
+    ps[k] = { name: String(name || '').trim() || (old && old.name) || '', joinedAt: (old && old.joinedAt) || new Date().toISOString() };
+    a[k] = kv; localStorage.setItem(ACCTS, JSON.stringify(a)); localStorage.setItem(PROF, JSON.stringify(ps)); setLogin(email, keep);
+  }
   function login(email, kv, keep) { const s = accounts()[normEmail(email)]; if (!s || s !== kv) return false; setLogin(email, keep); return true; }
   function logout() { const r = load(); if (r) { r.keep = false; save(r); } sessionStorage.removeItem(SES_EM); }
   /** 탈퇴: 이 기기에서 그 이메일의 등록을 지우고 로그아웃한다 */
   function deleteAccount(email) {
     const e = normEmail(email), a = accounts(); delete a[e]; localStorage.setItem(ACCTS, JSON.stringify(a));
+    const ps = jget(PROF, {}); delete ps[e]; localStorage.setItem(PROF, JSON.stringify(ps));
     const r = load(); if (r && normEmail(r.email) === e) localStorage.removeItem(KEY);
     sessionStorage.removeItem(SES_EM); current = '';
   }
 
   /** reason: OK | NONE(등록 없음) | LOGIN(비밀번호 다시) | EXPIRED */
   function status(now) {
-    const days = daysLeft(now || effectiveToday());
-    if (days < 0) return { ok: false, reason: 'EXPIRED', days };
+    const days = daysLeft();
     const rec = load(); if (!rec || !rec.email || !hasAccount(rec.email)) return { ok: false, reason: 'NONE', days, email: rec && rec.email };
     if (rec.keep || sessionStorage.getItem(SES_EM) === normEmail(rec.email)) return { ok: true, reason: 'OK', days, email: rec.email };
     return { ok: false, reason: 'LOGIN', days, email: rec.email };
@@ -102,17 +107,12 @@ const License = (() => {
     const g = document.createElement('div'); g.id = 'licGate'; document.body.appendChild(g);
     const $ = id => document.getElementById(id), msg = (t, ok) => { const m = $('licMsg'); if (m) { m.textContent = t; m.className = 'msg' + (ok ? ' ok' : ''); } };
     const busy = async (btn, fn) => { btn.disabled = true; const old = btn.textContent; btn.textContent = '확인 중…'; try { await fn(); } finally { btn.disabled = false; btn.textContent = old; } };
-    const exp = LicenseConfig.expires;
-
-    if (st0 && st0.reason === 'EXPIRED') {
-      g.innerHTML = `<div class="box"><h2>MyFootPrint</h2><p>이 버전은 ${exp}까지 쓸 수 있습니다. 사용 기간이 끝났습니다.</p><p class="hint">새 버전을 받아 주세요. 이 기기의 트립은 그대로 남습니다.</p></div>`;
-      return;
-    }
     function draw(reg, note, email) {
       g.innerHTML = `<div class="box">
         <h2>${reg ? 'MyFootPrint 사용 등록' : 'MyFootPrint 로그인'}</h2>
-        <p class="hint">${reg ? `이메일과 비밀번호(${LicenseConfig.minPw}~${LicenseConfig.maxPw}자)를 정하면 바로 시작합니다. 이 기기에만 등록되며 어디에도 보내지 않습니다.` : '비밀번호는 저장하지 않으며, 이 기기에서만 확인합니다.'} 이 버전은 ${exp}까지 쓸 수 있습니다.</p>
+        <p class="hint">${reg ? `이메일과 이름, 비밀번호(${LicenseConfig.minPw}~${LicenseConfig.maxPw}자)를 정하면 바로 시작합니다. 이 기기에만 등록되며 어디에도 보내지 않습니다.` : '비밀번호는 저장하지 않으며, 이 기기에서만 확인합니다.'}</p>
         <label for="licEmail">이메일</label><input type="email" id="licEmail" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="name@gmail.com" value="${esc(email || '')}"><div class="hint" id="licEmHint" style="color:#b42318;min-height:0"></div>
+        ${reg ? '<label for="licName">이름</label><input type="text" id="licName" maxlength="30" autocomplete="name" placeholder="홍길동">' : ''}
         <label for="licPw">비밀번호</label><input type="password" id="licPw" maxlength="${LicenseConfig.maxPw}" autocomplete="${reg ? 'new-password' : 'current-password'}">
         ${reg ? `<label for="licPw2">비밀번호 확인</label><input type="password" id="licPw2" maxlength="${LicenseConfig.maxPw}" autocomplete="new-password">` : ''}
         <label class="chk"><input type="checkbox" id="licKeep" checked> 이 기기에서 로그인 유지</label>
@@ -127,10 +127,11 @@ const License = (() => {
         const email = $('licEmail').value.trim(), pw = $('licPw').value, keep = $('licKeep').checked;
         if (!validEmail(email)) return msg(emailHint(email) || '이메일을 입력해 주세요.');
         if (reg) {
+          const nm = $('licName').value.trim(); if (!nm && !(profile(email) && profile(email).name)) return msg('이름을 입력해 주세요.');
           if (pw.length < LicenseConfig.minPw || pw.length > LicenseConfig.maxPw) return msg(`비밀번호는 ${LicenseConfig.minPw}~${LicenseConfig.maxPw}자로 정해 주세요.`);
           if (pw !== $('licPw2').value) return msg('비밀번호 확인이 다릅니다.');
-          if (hasAccount(email) && !confirm('이 기기에 이미 등록된 이메일입니다. 새 비밀번호로 바꿀까요? 이 이메일의 트립은 그대로 남습니다.')) return;
-          register(email, await kvOf(email, pw), keep); return finish(email);
+          if (hasAccount(email) && !await IosUI.confirm('이 기기에 이미 등록된 이메일입니다. 새 비밀번호로 바꿀까요? 이 이메일의 트립은 그대로 남습니다.', { ok: '바꾸기' })) return;
+          register(email, await kvOf(email, pw), keep, nm); return finish(email);
         }
         if (!pw) return msg('비밀번호를 입력해 주세요.');
         if (!hasAccount(email)) return draw(true, '이 기기에 등록되지 않은 이메일입니다. 비밀번호를 정해 등록해 주세요.', email);
@@ -146,16 +147,16 @@ const License = (() => {
   function mountCard(el, opts = {}) {
     const r = status();
     // 자세한 설명은 (?) 팝업(app.js HELP.account)
-    el.innerHTML = `<div class="gr"><div class="sRow" style="min-height:68px"><img src="icon.svg" alt="" width="46" height="46" style="border-radius:11px"><span class="tx">${r.ok ? `<b>${esc(r.email)}</b><small>${LicenseConfig.expires}까지 사용 (${r.days}일 남음)</small>` : '로그인하지 않음'}</span><button type="button" class="q" data-help="account" aria-label="사용 인증 도움말"></button></div>
+    el.innerHTML = `<div class="gr"><div class="sRow" style="min-height:68px"><img src="icon.svg" alt="" width="46" height="46" style="border-radius:11px"><span class="tx">${r.ok ? `<b>${esc((profile(r.email) || {}).name || r.email)}</b><small>${esc(profile(r.email) && profile(r.email).name ? r.email + ' · ' : '')}${(profile(r.email) || {}).joinedAt ? '가입일 ' + profile(r.email).joinedAt.slice(0, 10) : '사용 기간 제한 없음'}</small>` : '로그인하지 않음'}</span><button type="button" class="q" data-help="account" aria-label="사용 인증 도움말"></button></div>
       <button class="sRow act" id="licOut" type="button">로그아웃</button>${r.ok && opts.withdraw ? '<button class="sRow red" id="licDel" type="button">탈퇴</button>' : ''}</div>`;
     el.querySelector('#licOut').onclick = () => { logout(); location.reload(); };
     const del = el.querySelector('#licDel');
     if (del) del.onclick = async () => {
       const n = opts.count ? await opts.count() : 0;
-      if (!confirm(`${r.email}의 트립 ${n}개와 사진, 지도 키, ${opts.backupNote ? opts.backupNote + ', ' : ''}이 기기의 등록 정보를 모두 지웁니다. 되돌릴 수 없습니다. 다른 아이디의 트립은 그대로 남습니다.`)) return;
+      if (!await IosUI.confirm(`${r.email}의 트립 ${n}개와 사진, 지도 키, ${opts.backupNote ? opts.backupNote + ', ' : ''}이 기기의 등록 정보를 모두 지웁니다. 되돌릴 수 없습니다. 다른 아이디의 트립은 그대로 남습니다.`, { ok: '탈퇴', danger: true })) return;
       del.disabled = true;
       try { await opts.withdraw(r.email); deleteAccount(r.email); location.reload(); }
-      catch (e) { del.disabled = false; alert('탈퇴하지 못했습니다: ' + (e && e.message || e)); }
+      catch (e) { del.disabled = false; IosUI.alert('탈퇴하지 못했습니다: ' + (e && e.message || e)); }
     };
   }
 
@@ -164,10 +165,10 @@ const License = (() => {
     if (window.AndroidBridge || window.MFP_NO_GATE) { resolveReady(''); return; } // 안드로이드 앱 안의 화면은 앱 시작 때 이미 확인함
     const r = status();
     if (!r.ok) showGate(r);
-    else { current = normEmail(r.email); resolveReady(current); if (r.days <= LicenseConfig.warnDays && !sessionStorage.getItem('licWarned')) { sessionStorage.setItem('licWarned', '1'); setTimeout(() => window.toast && toast(`이 버전은 ${LicenseConfig.expires}까지 쓸 수 있습니다(${r.days}일 남음). 새 버전을 받아 주세요.`), 1500); } }
+    else { current = normEmail(r.email); resolveReady(current); }
     return r;
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') guard(); });
-  return { status, guard, showGate, mountCard, register, login, logout, deleteAccount, hasAccount, load, effectiveToday, daysLeft, normEmail, validEmail, emailHint, today, kvOf, kv: e => accounts()[normEmail(e)] || null, ready, user: () => current, onOk: null };
+  return { profile, status, guard, showGate, mountCard, register, login, logout, deleteAccount, hasAccount, load, effectiveToday, daysLeft, normEmail, validEmail, emailHint, today, kvOf, kv: e => accounts()[normEmail(e)] || null, ready, user: () => current, onOk: null };
 })();
 document.addEventListener('DOMContentLoaded', () => License.guard());
