@@ -2230,7 +2230,7 @@ async function renderSettings() {
       <a class="sRow" href="privacy.html" target="_blank" rel="noopener"><span class="tx">개인정보처리방침</span>${CHEV}</a>
       ${swRow('', '오프라인으로 간주(시험용)', 'tOff', Settings.testOffline, 'offline')}</div>
     <div id="licActions" style="margin-top:18px"></div>
-    <p class="gf">Made by OnuieBaram · 이 프로그램은 허락 없이 배포할 수 없습니다.</p>`;
+    <p class="gf" style="text-align:center">Made by OnuieBaram<br>이 프로그램은 허락 없이 배포할 수 없습니다.</p>`;
   bindRdCard($('#rdCard'));
   if (!window.AndroidBridge) {
     License.mountCard($('#licCard'));
