@@ -98,8 +98,8 @@ const Settings = {
   /** 지도 글자: place = 지명만(건물·가게·길 이름 숨김, 기본), all = 전부, none = 끄기 */
   get mapLabels() { const v = localStorage.getItem('mapLabels'); return ['all', 'place', 'none'].includes(v) ? v : 'place'; },
   set mapLabels(v) { localStorage.setItem('mapLabels', v); },
-  // 키 없이 쓰는 선택적 3D(OpenFreeMap + 공개 고도 타일). 기본은 꺼짐 → 켜기 전에는 외부 요청이 없다.
-  get keyless() { return localStorage.getItem('keyless') === '1'; },
+  // 키 없이 쓰는 3D(OpenFreeMap + 공개 고도 타일). 기본은 켜짐(사용자가 끄면 '0'을 저장). 끄면 외부 요청 없이 기본 2.5D.
+  get keyless() { return localStorage.getItem('keyless') !== '0'; },
   set keyless(v) { localStorage.setItem('keyless', v ? '1' : '0'); },
 };
 const isOnline = () => navigator.onLine && !Settings.testOffline;
@@ -109,9 +109,10 @@ function showTab(name) {
   document.body.dataset.tab = name; document.body.classList.toggle('hasTrip', !!Replay.trip);
   document.querySelectorAll('main section').forEach(s => s.classList.toggle('show', s.id === name));
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (name === 'import' ? 'trips' : name); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  { const nb = document.querySelector(`nav button[data-tab="${name === 'import' ? 'trips' : name}"] svg`); $('#pageIcon').innerHTML = nb ? nb.outerHTML : ''; }
   $('#pageTitle').textContent = { trips: '트립', import: '새 트립', record: '기록', replay: '재생', settings: '설정' }[name] || '';
   $('#hdAdd').hidden = name !== 'trips'; $('#hdBack').hidden = name !== 'import';
-  const cr = $('#credit'); if (cr) { cr.hidden = name !== 'trips'; const v = $('#appVer'); if (v) v.textContent = APP_VERSION; } // 만든 사람·배포 안내는 첫 페이지(트립) 맨 아래에만
+  const cr = $('#credit'); if (cr) { cr.hidden = true; const v = $('#appVer'); if (v) v.textContent = APP_VERSION; } // 만든 사람·배포 안내는 설정 페이지에만 있다(트립 페이지에는 두지 않음)
   if (name !== 'replay') Replay.stop();
   if (name === 'trips') renderTrips(); if (name === 'import') renderImport(); if (name === 'record') renderRecord(); if (name === 'settings') renderSettings(); if (name === 'replay') Replay.render();
   scrollTo(0, 0);
@@ -144,7 +145,7 @@ const HELP = {
   labels: ['지도 글자', () => '<p>"지명만"은 건물·가게·길 이름을 숨기고 산·마을 이름만 보여 줍니다.</p>'],
   season: ['계절 분위기', () => '<p>위성 지도의 색감만 바꿉니다. 실제 그 계절의 사진은 아닙니다.</p>'],
   key: ['Mapbox 키', () => '<p>mapbox.com에서 무료로 받은 공개 토큰(pk.…)을 넣으면 Mapbox 3D 지도로 재생합니다. 넣지 않아도 모든 기본 기능을 쓸 수 있습니다.</p><p>키는 이 브라우저에 암호화(AES-GCM, 추출 불가 키)해 저장하고, 개발자는 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.</p><p>지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 내 키 3D 화면을 영상으로 만들 때 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다.</p>'],
-  keyless: ['키 없이 3D 지도', () => '<p>켜면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
+  keyless: ['키 없이 3D 지도', () => '<p>기본은 켜져 있습니다. 켜 두면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
   audio: ['배경 음악', () => '<p>이 앱은 음악을 제공하지 않습니다. 선택한 음악의 사용·공유에 대한 저작권 책임은 사용자에게 있습니다.</p><p>재생 화면 설정(⚙)에서 음악의 어느 구간을 쓸지 고를 수 있습니다.</p>'],
   backup: ['백업 파일', () => '<p>내 트립과 사진을 파일 하나(zip)로 저장합니다. 브라우저 데이터를 지우거나 다른 PC·폰으로 옮길 때 "백업 불러오기"로 되살릴 수 있고, 앱에서 만든 백업도 불러올 수 있습니다.</p><p>파일은 이 기기에만 저장되고 밖으로 보내지 않습니다. 이미 있는 트립(이름과 시작 시각이 같음)은 건너뜁니다.</p>'],
   autosave: ['자동 백업', () => '<p>폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다.</p><p>사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다.</p><p>브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p>'],
@@ -258,11 +259,16 @@ const APP_VERSION = '1.19';
 const wideShare = () => { const v = parseFloat(localStorage.getItem('wideShare')); return isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.35; };
 // ---------- 재생 기본값(전체 설정) ----------
 /** 재생 설정과 같은 항목의 '전체 설정' 값. 재생 화면의 현재 값과 서로 복사한다(전체설정에 적용하기 / 전체설정으로 적용하기) */
+/** 사진 나타나기 효과와 사진 보는 시간(재생 설정·전체 설정·영상 만들기에서 같은 목록) */
+const PHOTO_STYLE_OPTS = [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기'], ['zoom', '확대되며 나타나기'], ['drop', '위에서 떨어지기'], ['rise', '아래에서 올라오기'], ['spin', '돌며 나타나기'], ['flip', '뒤집히며 나타나기']], PHOTO_SEC_OPTS = [[1, '1초'], [2, '2초'], [3, '3초'], [4, '4초'], [5, '5초']];
 const RD_FALLBACK = { speed: 1, len: 'auto', camMode: 'auto', zoomSat: 14.1, zoomMap: 15.3, wideShare: 0.35, widePitch: 40, look: 'sat', labels: 'place', season: '', orient: 'land', photoStyle: 'pop', photoSec: 3 };
 function rdGet() { let s = {}; try { s = JSON.parse(localStorage.getItem('replayDefaults') || '{}'); } catch { } const r = { ...RD_FALLBACK, ...s }; if (r.zoomSat === 14.9) r.zoomSat = RD_FALLBACK.zoomSat; if (r.zoomMap === 16.1) r.zoomMap = RD_FALLBACK.zoomMap; return r; } // 예전 기본 거리로 저장된 값은 새 기본(더 멀리)으로
+/** 전체 설정의 영상 방향·사진 나타나기·사진 보는 시간을 지금 재생·영상 설정에 반영한다(바꾸면 바로 적용) */
+function rdApplyVideo() { const d = rdGet(); Settings.video = Core.videoOptions({ ...Settings.video, orient: d.orient, photoStyle: d.photoStyle, photoSec: d.photoSec }); }
 function rdSet(patch) {
   localStorage.setItem('replayDefaults', JSON.stringify({ ...rdGet(), ...patch }));
   try { if (window.AndroidBridge && AndroidBridge.saveReplayDefaults) AndroidBridge.saveReplayDefaults(localStorage.getItem('replayDefaults')); } catch { } // 앱 설정 화면과 같은 값
+  if ('orient' in patch || 'photoStyle' in patch || 'photoSec' in patch) rdApplyVideo();
 }
 // 활동유형은 트립마다 정해지므로(가져오기·기록에서 고름) 전체 설정에는 두지 않는다. 예전에 저장된 값은 쓰지 않는다
 /** 재생 화면의 지금 값을 모은다 */
@@ -432,7 +438,33 @@ const WebRec = {
     const st = this.posBusy ? '확인 중…' : c ? `±${Math.round(c.acc)} m` : on ? '' : '확인';
     return `<span class="tx">현재 위치<small>${xy}</small></span><span class="vl">${st}</span>${!on && c && !this.posBusy ? CHEV : ''}`;
   },
-  showPos() { const b = $('#wrPos'); if (b) b.innerHTML = ic('pin') + this.posHtml(); },
+  showPos() { const b = $('#wrPos'); if (b) b.innerHTML = ic('pin') + this.posHtml(); this.drawMap(); },
+  /** 현재 위치 2D 지도(위성 타일 + 빨간 점 + 정확도 원). 위치를 못 받았으면 전 세계 지도 */
+  tiles: new Map(),
+  drawMap() {
+    const cv = $('#wrMap'); if (!cv) return;
+    const now = Date.now(); if (this._mapAt && now - this._mapAt < 800 && !this._mapForce) { clearTimeout(this._mapT); this._mapT = setTimeout(() => { this._mapForce = true; this.drawMap(); }, 850); return; } this._mapAt = now; this._mapForce = false;
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth || 340, h = cv.clientHeight || 220, c = this.cur;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); const g = cv.getContext('2d'); g.scale(dpr, dpr);
+    const z = c ? 16 : (w > 520 ? 2 : 1), wx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z, wy = (lat, z) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+    const clat = c ? c.lat : 20, clon = c ? c.lon : 0, cx = wx(clon, z), cy = wy(clat, z), left = cx - w / 2, top = cy - h / 2, n = 2 ** z;
+    g.fillStyle = c ? '#2f3b2f' : '#1d3b57'; g.fillRect(0, 0, w, h); g.filter = 'brightness(1.12) saturate(1.1)';
+    let loaded = 0;
+    for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
+      if (ty < 0 || ty >= n) continue;
+      const url = `https://${SAT_PATH}${z}/${ty}/${((tx % n) + n) % n}.jpg`; let im = this.tiles.get(url);
+      if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { this._mapForce = true; this.drawMap(); }; im.src = url; this.tiles.set(url, im); if (this.tiles.size > 120) this.tiles.delete(this.tiles.keys().next().value); }
+      if (im.complete && im.naturalWidth) { g.drawImage(im, tx * 256 - left, ty * 256 - top, 256, 256); loaded++; }
+    }
+    g.filter = 'none';
+    if (!loaded) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.fillText(c ? '지도를 불러오는 중…(오프라인이면 점만 표시)' : '지도를 불러오는 중…', w / 2, h - 16); }
+    if (c) {
+      const mpp = 156543.03 * Math.cos(c.lat * Math.PI / 180) / 2 ** z, r = Math.min(Math.max(c.acc / mpp, 0), Math.min(w, h) / 2);
+      if (r > 8) { g.fillStyle = 'rgba(255,60,48,.16)'; g.strokeStyle = 'rgba(255,60,48,.5)'; g.lineWidth = 1; g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill(); g.stroke(); }
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, h / 2, 9, 0, 7); g.fill(); g.fillStyle = '#ff3b30'; g.beginPath(); g.arc(w / 2, h / 2, 6, 0, 7); g.fill();
+    } else { g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '600 12px sans-serif'; g.textAlign = 'left'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText('현재 위치를 아직 받지 못했습니다 · 전 세계 지도', 10, 20); g.shadowBlur = 0; }
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '10px sans-serif'; g.textAlign = 'right'; g.shadowColor = '#000'; g.shadowBlur = 2; g.fillText('Sentinel-2 cloudless by EOX', w - 6, h - 6); g.shadowBlur = 0;
+  },
   checkPos() {
     if (this.watch != null || this.posBusy) return;
     if (!navigator.geolocation) { toast('이 브라우저는 위치를 지원하지 않습니다.'); return; }
@@ -450,12 +482,15 @@ const WebRec = {
     box.innerHTML = `${on || s ? '' : `<div class="gr"><div class="sRow"><span class="tx">활동유형</span>${moveBtnHtml('wrType', this.pickType)}</div></div>`}
       <div class="recClock"><strong id="wrClock">${clock(span())}</strong><span class="${on ? 'on' : ''}">${on ? '기록 중' : s ? '기록 멈춤' : '기록 전'}</span></div>
       <dl class="gr nums recNums"><div><dt>거리</dt><dd>${km}<small>km</small></dd></div><div><dt>고도</dt><dd>${last && last.ele != null ? Math.round(last.ele) + '<small>m</small>' : '–'}</dd></div><div><dt>위치</dt><dd>${pts.length}<small>개</small></dd></div></dl>
-      <div class="gr" style="margin-top:14px"><button class="sRow" id="wrPos" type="button">${ic('pin')}${this.posHtml()}</button></div>
+      <canvas id="wrMap" aria-label="현재 위치 지도" style="display:block;width:100%;height:220px;margin-top:14px;border-radius:14px;background:#1d3b57"></canvas>
+      <div class="gr" style="margin-top:10px"><button class="sRow" id="wrPos" type="button">${ic('pin')}${this.posHtml()}</button></div>
       ${on ? '<button class="recBtn stop" id="wrStop" type="button" aria-label="기록 멈춤"><i></i></button><p class="hint" style="text-align:center">이 화면을 켜 둔 채로 두세요. 화면을 끄거나 다른 앱으로 가면 그동안은 기록되지 않습니다.</p>'
       : s ? `<div class="gr" style="margin-top:14px"><label class="sRow"><span class="vl">이름</span><input type="text" id="wrName" placeholder="비우면 날짜로"></label></div>
         <button class="primary big" id="wrSave" type="button">저장하고 재생</button>
         <div class="gr" style="margin-top:14px"><button class="sRow act" id="wrResume" type="button">이어서 기록</button><button class="sRow red" id="wrDrop" type="button">기록 버리기</button></div>`
       : '<button class="recBtn" id="wrStart" type="button" aria-label="기록 시작"><i></i></button><p class="hint" style="text-align:center">화면이 켜져 있는 동안만 기록됩니다. 화면이 꺼져도 기록하려면 안드로이드 앱을 쓰세요. 위치는 이 브라우저 안에만 저장됩니다.</p>'}`;
+    this._mapForce = true; this.drawMap();
+    if (!on && !this.cur && !this.posBusy && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(q => { if (q.state === 'granted') this.checkPos(); }).catch(() => { }); // 이미 허용돼 있으면 묻지 않고 현재 위치를 받는다
     if (on) this.tick = setInterval(() => { const c = $('#wrClock'); if (c) c.textContent = clock(span()); else clearInterval(this.tick); }, 1000);
     const b = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
     b('#wrPos', () => this.checkPos()); b('#wrStart', () => this.start(this.pickType)); b('#wrType', () => pickMoveType(this.pickType, k => { this.pickType = k; this.show(); })); b('#wrStop', () => this.stop()); b('#wrSave', () => this.save());
@@ -921,10 +956,10 @@ const Replay = {
       ${is3d && !(keyless && Settings.mapLook === 'sat') ? sel('mapLabels', '지도 글자', [['place', '지명만 (건물·가게·길 이름 숨김)'], ['all', '전부 보이기'], ['none', '끄기']], Settings.mapLabels) : ''}
       ${keyless && Settings.mapLook === 'sat' ? sel('season', '계절 분위기 (색감 효과)', Core.SEASONS.map(([v, l]) => [v, l]), Settings.season) : ''}
       <div class="grp">영상</div>
-      ${sel('oOrient', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16, 휴대폰·스토리)']], o.orient)}
+      ${sel('oOrient', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16)']], o.orient)}
       <div class="grp">사진</div>
-      ${sel('oStyle', '보여주는 방법', [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기']], o.photoStyle)}
-      ${sel('oPhotoSec', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']], o.photoSec)}
+      ${sel('oStyle', '보여주는 방법', PHOTO_STYLE_OPTS, o.photoStyle)}
+      ${sel('oPhotoSec', '사진 보는 시간', PHOTO_SEC_OPTS, o.photoSec)}
       <div class="grp">음악</div>
       <div class="row" style="margin-top:6px"><label class="btn">고르기<input type="file" id="pMusic" accept="audio/*" hidden></label><span class="grow" id="pMusicName">음악 없음</span><button id="pMusicDel" hidden style="padding:4px 12px;font-size:12px">빼기</button></div><div id="pMusicRange"></div>
       <div class="grp">전체 설정과 맞추기${helpBtn('sync')}</div>
@@ -1697,12 +1732,22 @@ const Replay = {
       const k = v >= 1 ? 1 : (grow < back ? 1 + 2.2 * (v - 1) ** 3 + 1.2 * (v - 1) ** 2 : v * v * (3 - 2 * v)); // 커질 때는 살짝 튀어오른다
       const mix = (a, b) => a + (b - a) * k, style = Settings.video.photoStyle, ease = v * v * (3 - 2 * v);
       let w = Math.max(36, mix(36, PW)), h = Math.max(36, mix(36, PH)), cx = mix(px, W / 2), cy = mix(py, H / 2 - 12) - Math.sin(Math.PI * Math.min(1, v)) * 40, r = Math.max(8, 18 * (1 - k));
-      if (style !== 'pop') { w = PW; h = PH; cy = H / 2 - 12; r = 8; cx = style === 'slide' ? W / 2 + (1 - ease) * (W + 60) : W / 2; }
+      let rot = 0, alpha = 1;
+      if (style !== 'pop') {
+        w = PW; h = PH; cy = H / 2 - 12; r = 8; cx = W / 2;
+        if (style === 'slide') cx = W / 2 + (1 - ease) * (W + 60);
+        else if (style === 'fade') alpha = ease;
+        else if (style === 'zoom') { const z = 0.5 + 0.5 * ease; w = PW * z; h = PH * z; alpha = ease; }
+        else if (style === 'drop') cy = H / 2 - 12 - (1 - ease) * (H + 40);
+        else if (style === 'rise') cy = H / 2 - 12 + (1 - ease) * (H + 40);
+        else if (style === 'spin') { const z = 0.2 + 0.8 * ease; w = PW * z; h = PH * z; rot = -(1 - ease) * Math.PI * 1.5; alpha = Math.min(1, ease * 1.6); }
+        else if (style === 'flip') w = Math.max(2, PW * ease);
+      }
       ctx.fillStyle = `rgba(0,0,0,${0.72 * Math.min(1, v)})`; ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = style === 'fade' ? ease : 1;
+      ctx.globalAlpha = alpha; ctx.save(); if (rot) { ctx.translate(cx, cy); ctx.rotate(rot); ctx.translate(-cx, -cy); }
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(cx - w / 2 - 6, cy - h / 2 - 6, w + 12, h + 12, r + 6); ctx.fill(); ctx.restore();
       ctx.save(); ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - h / 2, w, h, r); ctx.clip(); const c = Math.max(w / img.width, h / img.height); ctx.drawImage(img, cx - img.width * c / 2, cy - img.height * c / 2, img.width * c, img.height * c); ctx.restore();
-      ctx.globalAlpha = 1;
+      ctx.restore(); ctx.globalAlpha = 1;
     }
     if (fr.phase !== 'photo') { ctx.textAlign = 'right'; text('MyFootPrint', W - 28, 57, 23, true); ctx.textAlign = 'left'; } // 노란 사각 배경 없이 글자만
     if (fr.phase === 'outro' && fr.u > 0.66) { // 전체 경로를 2.5초쯤 보여 준 뒤 끝 카드
@@ -1720,13 +1765,13 @@ const Replay = {
  * "지명만 (건물·가게·길 이름 숨김)"처럼 괄호가 붙은 이름은 선택 버튼에서 괄호 부분을 작은 글자로 아래에 둔다.
  */
 function enhanceSelect(s) {
-  if (s.dataset.pick || s.options.length < 2) return;
+  if (s.dataset.pick || (s.options.length < 2 && s.id !== 'tripY')) return; // 년도 선택은 항목이 1개여도 같은 모양으로
   s.dataset.pick = '1';
   const opts = [...s.options].map(o => ({ v: o.value, t: o.textContent }));
   const split = t => { const m = /^(.*?)\s*\((.+)\)$/.exec(t); return m ? [m[1], m[2]] : [t, '']; };
   let ui, sync;
   const pick = v => { if (s.value !== v) { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } sync(); };
-  if (opts.length <= 3 && !s.closest('.sRow')) {
+  if (opts.length <= 3 && !s.closest('.sRow') && s.id !== 'tripY') {
     ui = document.createElement('div'); ui.className = 'segPick'; ui.setAttribute('role', 'radiogroup');
     opts.forEach(o => { const [a, b] = split(o.t), bt = document.createElement('button'); bt.type = 'button'; bt.dataset.v = o.v; bt.setAttribute('role', 'radio'); bt.title = o.t;
       bt.innerHTML = `<span>${esc(a)}</span>${b ? `<small>${esc(b)}</small>` : ''}`; bt.onclick = () => pick(o.v); ui.appendChild(bt); });
@@ -1752,8 +1797,8 @@ function videoOptionsHtml() {
   return `<div class="row" style="margin-top:10px;gap:14px">
     ${sel('orient', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16)']])}
     ${sel('speed', '이동 속도', [['slow', '느리게'], ['normal', '보통'], ['fast', '빠르게']])}
-    ${sel('photoSec', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']])}
-    ${sel('photoStyle', '사진 나타나기', [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기']])}
+    ${sel('photoSec', '사진 보는 시간', PHOTO_SEC_OPTS)}
+    ${sel('photoStyle', '사진 나타나기', PHOTO_STYLE_OPTS)}
     ${sel('height', '드론 높이', [['low', '낮게'], ['normal', '보통'], ['high', '높게']])}
     ${sel('length', '영상 길이', [['auto', '자동 (속도에 맞춤)'], [30, '30초'], [60, '60초']])}
   </div>
@@ -1982,9 +2027,9 @@ function rdCardHtml() {
     ${sel('labels', 'text', '지도 글자', [['place', '지명만 (건물·가게·길 이름 숨김)'], ['all', '전부 보이기'], ['none', '끄기']], d.labels, 'labels')}
     ${sel('season', 'sun', '계절 분위기', Core.SEASONS.map(([v, l]) => [v, l]), d.season, 'season')}</div>
     <div class="gh">영상 · 사진</div><div class="gr">
-    ${sel('orient', 'film', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16, 휴대폰·스토리)']], d.orient)}
-    ${sel('photoStyle', 'cam', '사진 나타나기', [['pop', '핀에서 떠오르기'], ['fade', '서서히 나타나기'], ['slide', '옆에서 날아오기']], d.photoStyle)}
-    ${sel('photoSec', 'time', '사진 보는 시간', [[2, '2초'], [3, '3초'], [5, '5초']], d.photoSec)}</div>`;
+    ${sel('orient', 'film', '영상 방향', [['land', '가로 (16:9)'], ['port', '세로 (9:16)']], d.orient)}
+    ${sel('photoStyle', 'cam', '사진 나타나기', PHOTO_STYLE_OPTS, d.photoStyle)}
+    ${sel('photoSec', 'time', '사진 보는 시간', PHOTO_SEC_OPTS, d.photoSec)}</div>`;
 }
 function bindRdCard(root) {
   root.querySelectorAll('[data-rd]').forEach(el => el.onchange = el.oninput = () => {
@@ -2037,8 +2082,13 @@ const Backup = {
  * 그래서 같은 아이디로 로그인하면 지난번 폴더와 그 아이디의 백업 트립 수를 보여 주고 계속 사용할지 묻는다.
  */
 const AutoSave = {
-  state: 'wait', root: null, _t: null, busy: false,
-  get supported() { return !window.AndroidBridge && typeof window.showDirectoryPicker === 'function' && window.isSecureContext; },
+  state: 'wait', root: null, _t: null, busy: false, isDefault: false, needResume: false,
+  /** 자동 백업(묻지 않고 기본 켜짐): 브라우저 안 저장소(OPFS)를 쓴다. 안전한 주소(https)가 아니거나 브라우저가 지원하지 않으면 못 쓴다 */
+  get supported() { return !window.AndroidBridge && !!(navigator.storage && navigator.storage.getDirectory) && window.isSecureContext; },
+  /** 보이는 폴더(문서 등)에 저장하려면 사용자가 폴더를 한 번 골라야 한다(브라우저 보안). 지원하는 브라우저에서만 */
+  get canPick() { return typeof window.showDirectoryPicker === 'function' && window.isSecureContext; },
+  /** 기본 저장소: 브라우저 안의 MyFootPrint 폴더(구조는 앱과 같음) */
+  async defaultRoot() { return FolderSync.resolveRoot(await (await navigator.storage.getDirectory()).getDirectoryHandle('mfp-backup', { create: true })); },
   infoKey: e => 'bk_info:' + e,
   info(e) { try { return JSON.parse(localStorage.getItem(this.infoKey(e)) || 'null'); } catch { return null; } },
   async perm(h, ask) {
@@ -2049,10 +2099,11 @@ const AutoSave = {
   async init() {
     const me = License.user(); if (!me) return;
     if (!this.supported) { this.state = 'off'; return; }
-    this.root = (await DB.get('kv', 'backupDir')) || null;
-    if (!this.root) { this.state = 'none'; if (!localStorage.getItem('bk_skip:' + me)) this.ask(); return; }
-    if (await this.perm(this.root, false)) await this.start(false);
-    else { this.state = 'ask'; if (!sessionStorage.getItem('bk_later')) this.ask(); }
+    // 고른 폴더가 있고 쓸 수 있으면 그 폴더, 아니면 묻지 않고 기본 저장소(브라우저 안)에 자동 백업한다
+    const picked = this.canPick ? (await DB.get('kv', 'backupDir')) || null : null;
+    if (picked && await this.perm(picked, false)) { this.root = picked; this.isDefault = false; }
+    else { this.needResume = !!picked; this.root = await this.defaultRoot(); this.isDefault = true; }
+    await this.start(false);
   },
   /** 폴더를 쓸 수 있게 된 뒤: 이 기기에 없는 트립을 되살리고 자동 저장을 이어 간다 */
   async start(loud) {
@@ -2088,13 +2139,14 @@ const AutoSave = {
     catch (e) { if (e && e.name === 'AbortError') return; try { h = await window.showDirectoryPicker({ id: 'myfootprint', mode: 'readwrite' }); } catch (e2) { if (!e2 || e2.name !== 'AbortError') toast('폴더를 열지 못했습니다.'); return; } }
     if (!(await this.perm(h, true))) { toast('폴더에 저장하도록 허락해야 자동 백업을 쓸 수 있습니다.'); return; }
     try { this.root = await FolderSync.resolveRoot(h); } catch { toast('그 폴더에는 저장할 수 없습니다. 다른 폴더를 골라 주세요.'); return; }
-    await DB.put('kv', this.root, 'backupDir'); FolderSync.reset();
+    await DB.put('kv', this.root, 'backupDir'); FolderSync.reset(); this.isDefault = false; this.needResume = false;
     await this.start(true);
   },
   /** "계속 사용": 브라우저에 폴더 사용을 다시 허락받는다(누른 순간에만 물을 수 있다) */
   async resume() {
-    if (await this.perm(this.root, true)) await this.start(false);
-    else toast('폴더 사용을 허락하지 않아 자동 백업을 멈췄습니다. 설정 → 트립 백업에서 다시 켤 수 있습니다.', 6000);
+    const picked = (await DB.get('kv', 'backupDir')) || null;
+    if (picked && await this.perm(picked, true)) { this.root = picked; this.isDefault = false; this.needResume = false; FolderSync.reset(); await this.start(false); }
+    else toast('폴더 사용을 허락하지 않았습니다. 기본 저장소에 계속 자동 백업합니다.', 6000);
   },
   kick(ms = 3000) { if (this.state !== 'on') return; clearTimeout(this._t); this._t = setTimeout(() => this.syncNow(), ms); },
   async syncNow() {
@@ -2108,12 +2160,15 @@ const AutoSave = {
   },
   fail(e) {
     console.warn('auto backup failed', e && e.name);
-    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { this.state = 'ask'; this.paint(); }
-    else if (e && e.name === 'NotFoundError') { this.state = 'none'; this.root = null; DB.del('kv', 'backupDir'); toast('백업 폴더를 찾지 못했습니다. 설정 → 트립 백업에서 폴더를 다시 골라 주세요.', 6000); this.paint(); }
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError') && !this.isDefault) { // 고른 폴더를 못 쓰게 되면 묻지 않고 기본 저장소로 돌아간다
+      this.needResume = true; this.defaultRoot().then(r => { this.root = r; this.isDefault = true; this.kick(0); this.paint(); }).catch(() => { }); return;
+    }
+    if (this.isDefault) toast('자동 백업에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.', 6000);
   },
   statusText() {
-    return { on: `자동 백업: 켜짐 · "${esc(this.root ? this.root.name : '')}" 폴더`, ask: `자동 백업: 멈춤 · "${esc(this.root ? this.root.name : '')}" 폴더를 계속 쓰려면 "계속 사용"을 누르세요`,
-      none: '자동 백업: 폴더를 골라 주세요', off: '자동 백업: 이 브라우저에서는 쓸 수 없습니다(PC의 크롬·엣지에서 됩니다)', wait: '자동 백업: 확인 중' }[this.state];
+    const where = this.isDefault ? '브라우저 저장소(MyFootPrint)' : `"${esc(this.root ? this.root.name : '')}" 폴더`;
+    return { on: `자동 백업: 켜짐 · ${where}${this.needResume ? ' · 고른 폴더는 "계속 사용"을 누르면 다시 씁니다' : ''}`,
+      off: '자동 백업: 이 브라우저에서는 쓸 수 없습니다(https 주소의 최신 브라우저에서 됩니다)', wait: '자동 백업: 확인 중' }[this.state] || '자동 백업: 확인 중';
   },
   paint() { const s = $('#bkState'); if (s) renderSettings(); },
   // ---------- 묻는 창 ----------
@@ -2126,22 +2181,7 @@ const AutoSave = {
     d.querySelectorAll('[data-i]').forEach(el => el.onclick = () => buttons[+el.dataset.i].on());
     return d;
   },
-  ask() {
-    const me = License.user(), inf = this.info(me);
-    if (this.state === 'ask') {
-      const folder = esc(this.root.name), body = inf
-        ? `<p>지난번에 고른 <b>"${folder}"</b> 폴더에 이 아이디(${esc(me)})의 백업 트립 <b>${inf.trips}개</b>가 있습니다.</p><p>이 폴더의 기록을 계속 사용할까요?</p>`
-        : `<p>지난번에 고른 <b>"${folder}"</b> 폴더가 있습니다. 이 아이디(${esc(me)})의 트립도 이 폴더에 자동 저장할까요?</p>`;
-      this.dialog('자동 백업 이어 쓰기', body + '<p class="hint">"계속 사용"을 누르면 이 기기에 없는 트립을 그 폴더에서 되살리고, 앞으로도 바뀔 때마다 자동 저장합니다. 브라우저가 폴더 사용을 물으면 "허용"을 눌러 주세요.</p>', [
-        { label: '계속 사용', primary: true, on: () => this.resume() },
-        { label: '다른 폴더 고르기', on: () => { this.closeAsk(); this.pick(); } },
-        { label: '나중에', on: () => { sessionStorage.setItem('bk_later', '1'); this.closeAsk(); } }]);
-    } else if (this.state === 'none') {
-      this.dialog('폴더에 자동 백업', '<p>트립을 이 PC의 폴더에 자동 저장할 수 있습니다(앱과 같은 MyFootPrint 폴더 구조). 예전에 저장한 MyFootPrint 폴더가 있으면 그 폴더를 고르면 되살립니다.</p><p class="hint">브라우저는 사용자가 고른 폴더에만 저장할 수 있어 처음 한 번 폴더를 골라야 합니다. 설정 → 트립 백업에서도 켤 수 있습니다.</p>', [
-        { label: '폴더 고르기', primary: true, on: () => { this.closeAsk(); this.pick(); } },
-        { label: '나중에', on: () => { localStorage.setItem('bk_skip:' + me, '1'); this.closeAsk(); } }]);
-    }
-  },
+  ask() { }, // 묻는 창은 쓰지 않는다(자동 백업은 묻지 않고 기본 켜짐)
   async showOthers() {
     if (this.state !== 'on') return;
     let list; try { list = await FolderSync.otherAccounts(this.root, License.user()); } catch (e) { return this.fail(e); }
@@ -2157,7 +2197,7 @@ const AutoSave = {
   /** 탈퇴할 때: 고른 폴더의 이 아이디 백업도 지운다(폴더를 쓸 수 있을 때) */
   async withdraw(email) {
     localStorage.removeItem(this.infoKey(email)); localStorage.removeItem('bk_skip:' + email); clearTimeout(this._t); this.state = 'wait';
-    if (this.root && await this.perm(this.root, true)) await FolderSync.deleteAccount(this.root, await BkLayout.acctFolder(email));
+    if (this.root && await this.perm(this.root, true)) { await FolderSync.deleteAccount(this.root, await BkLayout.acctFolder(email)); await FolderSync.deleteAccount(this.root, await BkLayout.legacyAcctFolder(email)); }
   },
 };
 /** 되살린 트립이 지금 화면에 보이게 */
@@ -2184,16 +2224,18 @@ async function renderSettings() {
       <div class="sRow">${ic('save', 1)}<button class="sRow" style="flex:1;padding:0;min-height:40px" id="bkSave" type="button"><span class="tx">백업 파일 만들기</span></button>${helpBtn('backup')}</div>
       ${actRow(ic('load', 1), '백업 불러오기', 'bkLoad')}
       <div class="sRow">${ic('dir', 1)}<span class="tx">자동 백업<small id="bkState">${AutoSave.statusText().replace(/^자동 백업:\s*/, '')}</small></span>${helpBtn('autosave')}</div>
-      ${AutoSave.state === 'off' ? '' : `<button class="sRow act" id="bkPick" type="button">폴더 고르기</button>${AutoSave.state === 'ask' ? '<button class="sRow act" id="bkResume" type="button">계속 사용</button>' : ''}<button class="sRow act" id="bkOthers" type="button" ${AutoSave.state === 'on' ? '' : 'disabled'}>다른 아이디 백업 지우기</button>`}</div>`}
+      ${AutoSave.state === 'off' ? '' : `${AutoSave.canPick ? '<button class="sRow act" id="bkPick" type="button">폴더 고르기 (선택)</button>' : ''}${AutoSave.needResume ? '<button class="sRow act" id="bkResume" type="button">계속 사용</button>' : ''}<button class="sRow act" id="bkOthers" type="button" ${AutoSave.state === 'on' ? '' : 'disabled'}>다른 아이디 백업 지우기</button>`}</div>`}
     <div class="gh">정보</div><div class="gr">
       <div class="sRow">${ic('info', 1)}<span class="tx">버전</span><span class="vl">${APP_VERSION}</span></div>
       <div class="sRow">${ic('lock', 1)}<span class="tx">개인정보</span>${helpBtn('privacy')}<span class="vl">이 기기에만 저장</span></div>
       <a class="sRow" href="privacy.html" target="_blank" rel="noopener"><span class="tx">개인정보처리방침</span>${CHEV}</a>
       ${swRow('', '오프라인으로 간주(시험용)', 'tOff', Settings.testOffline, 'offline')}</div>
+    <div id="licActions" style="margin-top:18px"></div>
     <p class="gf">Made by OnuieBaram · 이 프로그램은 허락 없이 배포할 수 없습니다.</p>`;
   bindRdCard($('#rdCard'));
   if (!window.AndroidBridge) {
-    License.mountCard($('#licCard'), {
+    License.mountCard($('#licCard'));
+    License.mountActions($('#licActions'), {
       count: async () => (await Backup.mine()).length,
       // 탈퇴: 이 기기(브라우저)에서 이 아이디의 트립(사진 포함)과 지도 키를 지운다. 등록 정보는 License가 지운다
       backupNote: AutoSave.root ? '고른 폴더의 자동 백업' : '',
@@ -2263,7 +2305,7 @@ window.appPhotosDone = async msg => { const p = Replay.progress; await bootEmbed
 async function bootEmbedded(base = '/trip/') {
   document.body.classList.add('embed'); Settings.keyless = true; updateNet();
   // 재생 기본 설정은 앱 설정 화면의 값을 쓴다(앱에 저장된 값이 있을 때)
-  try { const j = AndroidBridge.replayDefaults && AndroidBridge.replayDefaults(); if (j) localStorage.setItem('replayDefaults', JSON.stringify({ ...RD_FALLBACK, ...JSON.parse(j) })); } catch { }
+  try { const j = AndroidBridge.replayDefaults && AndroidBridge.replayDefaults(); if (j) { localStorage.setItem('replayDefaults', JSON.stringify({ ...RD_FALLBACK, ...JSON.parse(j) })); rdApplyVideo(); } } catch { }
   // 앱 설정에 Mapbox 키가 있으면 받아서 내 키 3D로 재생·녹화한다(메모리에만 둔다).
   try { const k = AndroidBridge.mapKey && AndroidBridge.mapKey(); if (k && Core.isAcceptableMapboxToken(k)) Settings.memKey = k; } catch { }
   try {
@@ -2279,4 +2321,4 @@ async function bootEmbedded(base = '/trip/') {
   } catch (e) { toast('트립을 열지 못했습니다. (' + e.message + ')', 10000); }
 }
 
-if (window.AndroidBridge) bootEmbedded(); else { updateNet(); renderTrips(); License.ready.then(() => AutoSave.init()).catch(e => console.warn('auto backup init', e)); }
+if (window.AndroidBridge) bootEmbedded(); else { updateNet(); showTab('trips'); License.ready.then(() => AutoSave.init()).catch(e => console.warn('auto backup init', e)); }

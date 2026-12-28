@@ -148,7 +148,13 @@ const License = (() => {
     const r = status();
     // 자세한 설명은 (?) 팝업(app.js HELP.account)
     el.innerHTML = `<div class="gr"><div class="sRow" style="min-height:68px"><img src="icon.svg" alt="" width="46" height="46" style="border-radius:11px"><span class="tx">${r.ok ? `<b>${esc((profile(r.email) || {}).name || r.email)}</b><small>${esc(profile(r.email) && profile(r.email).name ? r.email + ' · ' : '')}${(profile(r.email) || {}).joinedAt ? '가입일 ' + profile(r.email).joinedAt.slice(0, 10) : '사용 기간 제한 없음'}</small>` : '로그인하지 않음'}</span><button type="button" class="q" data-help="account" aria-label="사용 인증 도움말"></button></div>
-      <button class="sRow act" id="licOut" type="button">로그아웃</button>${r.ok && opts.withdraw ? '<button class="sRow red" id="licDel" type="button">탈퇴</button>' : ''}</div>`;
+      </div>`;
+  }
+
+  /** 설정 화면 맨 아래의 로그아웃·탈퇴 */
+  function mountActions(el, opts = {}) {
+    const r = status();
+    el.innerHTML = `<div class="gr"><button class="sRow act" id="licOut" type="button">로그아웃</button>${r.ok && opts.withdraw ? '<button class="sRow red" id="licDel" type="button">탈퇴</button>' : ''}</div>`;
     el.querySelector('#licOut').onclick = () => { logout(); location.reload(); };
     const del = el.querySelector('#licDel');
     if (del) del.onclick = async () => {
@@ -169,6 +175,6 @@ const License = (() => {
     return r;
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') guard(); });
-  return { profile, status, guard, showGate, mountCard, register, login, logout, deleteAccount, hasAccount, load, effectiveToday, daysLeft, normEmail, validEmail, emailHint, today, kvOf, kv: e => accounts()[normEmail(e)] || null, ready, user: () => current, onOk: null };
+  return { profile, status, guard, showGate, mountCard, mountActions, register, login, logout, deleteAccount, hasAccount, load, effectiveToday, daysLeft, normEmail, validEmail, emailHint, today, kvOf, kv: e => accounts()[normEmail(e)] || null, ready, user: () => current, onOk: null };
 })();
 document.addEventListener('DOMContentLoaded', () => License.guard());

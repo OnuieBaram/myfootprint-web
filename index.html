@@ -17,6 +17,7 @@
   /* 기본 디자인: 아이폰 앱 느낌(시안 docs/03-dev/simulation/ios-style-mockup.html). 큰 제목, 아래 탭 줄, 둥근 묶음 목록, 초록 강조색·노란 경로. 앱(ui/Compact.kt)과 같은 값 */
   :root { --bg:#f2f2f7; --fg:#1c1c1e; --muted:#6c6c72; --accent:#2f6b45; --accent-fg:#fff; --route:#ffd200; --blue:#1c7ed6; --card:#fff; --card2:#f2f2f7; --line:#d9d9de; --fill:#e5e5ea; --red:#c9342b;
     --safeT:env(safe-area-inset-top, 0px); --safeB:env(safe-area-inset-bottom, 0px); --tabH:0px; }
+  html { scrollbar-gutter:stable; } /* 스크롤바가 생기고 사라져도 화면 폭(하단 메뉴 간격)이 변하지 않게 자리를 항상 비워 둠 */
   * { box-sizing: border-box; }
   [hidden] { display:none !important; }
   :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
@@ -24,18 +25,18 @@
   /* 위: 페이지 이름 + 뒤로·새 트립 단추. 넓은 화면은 가운데에 탭, 폰은 큰 제목(탭은 화면 아래) */
   header { display:flex; align-items:center; gap:10px; min-height:60px; padding:calc(8px + var(--safeT)) 20px 8px; background:#f9f9fb; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
   header h1 { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:700; letter-spacing:-.01em; margin:0; white-space:nowrap; }
-  header h1 img { width:28px; height:28px; }
+  header h1 { font-size:18px; } header h1 svg { flex:none; width:24px; height:24px; color:var(--accent); }
+  #brand { position:absolute; left:50%; top:calc(8px + var(--safeT)); height:44px; transform:translateX(-50%); display:flex; align-items:center; gap:8px; font-size:17px; font-weight:700; letter-spacing:-.01em; white-space:nowrap; pointer-events:none; } #brand img { width:26px; height:26px; border-radius:7px; }
+  @media (max-width:340px) { #brand span { display:none; } }
   #hdAdd { display:grid; place-items:center; width:40px; height:40px; min-height:0; padding:0; border-radius:50%; background:var(--accent); color:#fff; }
   #hdBack { display:inline-flex; align-items:center; gap:2px; min-height:44px; padding:0 8px 0 0; background:transparent; color:var(--accent); font-size:16px; }
   nav { position:fixed; z-index:6; top:calc(11px + var(--safeT)); left:50%; transform:translateX(-50%); display:flex; padding:2px; border-radius:11px; background:var(--fill); }
   nav button { min-width:84px; min-height:34px; padding:0 14px; border-radius:9px; background:transparent; font-size:14px; }
   nav button svg { display:none; }
   nav button.active { background:#fff; font-weight:600; box-shadow:0 1px 4px #0002; }
-  @media (max-width:700px) {
+  @media all { /* 화면 크기와 관계없이 메뉴는 항상 아래 아이콘 탭 */
     :root { --tabH:calc(54px + var(--safeB)); }
-    header { position:static; background:transparent; border:0; padding:calc(14px + var(--safeT)) 20px 0; }
-    header h1 { font-size:34px; line-height:1.2; letter-spacing:-.02em; } header h1 img { display:none; }
-    header:has(#hdBack:not([hidden])) h1 { font-size:20px; }
+    header { position:sticky; background:#f9f9fbe6; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); }
     nav { top:auto; bottom:0; left:0; right:0; transform:none; height:var(--tabH); padding:5px 8px var(--safeB); border-radius:0; border-top:1px solid #0000001f; background:#f9f9fbe6; -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); }
     nav button { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:0; border-radius:8px; color:var(--muted); font-size:11px; line-height:1.3; }
     nav button svg { display:block; flex:none; width:26px; height:26px; margin:0; }
@@ -43,7 +44,7 @@
     body[data-tab=replay].hasTrip header { display:none; } /* 재생은 지도를 화면 끝까지 */
   }
   /* 첫 페이지 맨 아래: 만든 사람·배포 안내·개인정보처리방침 */
-  #credit { max-width:1100px; margin:28px auto 0; padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px)) !important; padding:0 20px; text-align:center; font-size:12px; color:var(--muted); line-height:1.7; }
+  #credit { max-width:1100px; margin:28px auto 0; padding-bottom:calc(24px + var(--tabH)) !important; padding:0 20px; text-align:center; font-size:12px; color:var(--muted); line-height:1.7; }
   #credit b { color:var(--fg); font-weight:600; }
   #credit a { color:var(--muted); }
   body.embed #credit { display:none; }
@@ -228,7 +229,7 @@
   #strip button { flex:none; width:62px; height:46px; min-height:0; padding:0; border-radius:9px; overflow:hidden; border:2px solid transparent; } #strip button.done { border-color:var(--route); } #strip img { display:block; width:100%; height:100%; object-fit:cover; }
   .mapTop { position:absolute; z-index:4; top:calc(10px + var(--safeT)); left:12px; right:12px; display:flex; align-items:center; gap:8px; color:#fff; pointer-events:none; } .mapTop button { pointer-events:auto; }
   .mapTop b { flex:1; min-width:0; text-align:center; font-size:17px; text-shadow:0 1px 4px #000b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  @media (max-width:700px) {
+  @media all {
     body[data-tab=replay].hasTrip main { padding:0 0 calc(24px + var(--tabH)); }
     .viewer { border-radius:0; background:transparent; } #timeline { margin:12px 16px 0; border-radius:18px; } #replay > .card, .viewer > .card { margin:12px 16px 0; }
     #stage { display:flex; flex-direction:column; height:calc(100vh - var(--tabH)); height:calc(100dvh - var(--tabH)); min-height:480px; }
@@ -319,7 +320,14 @@
   #photoOverlay { position:absolute; left:50%; top:46%; width:min(62%, 520px); border:4px solid #fff; border-radius:12px; overflow:hidden; box-shadow:0 8px 40px #000a; background:#fff; color:#222; z-index:4; opacity:0; pointer-events:none; transition:transform .55s cubic-bezier(.2,1.1,.4,1), opacity .4s; transform:translate(-50%,-50%) scale(.96); }
   #photoOverlay.pop { transform:translate(calc(-50% + var(--dx,0px)), calc(-50% + var(--dy,0px))) scale(.06); }
   #photoOverlay.slide { transform:translate(calc(-50% + 130%), -50%); }
+  #photoOverlay.fade { transform:translate(-50%,-50%) scale(1); }
+  #photoOverlay.zoom { transform:translate(-50%,-50%) scale(.5); }
+  #photoOverlay.drop { transform:translate(-50%, calc(-50% - 140%)) scale(1); }
+  #photoOverlay.rise { transform:translate(-50%, calc(-50% + 140%)) scale(1); }
+  #photoOverlay.spin { transform:translate(-50%,-50%) rotate(-270deg) scale(.2); }
+  #photoOverlay.flip { transform:translate(-50%,-50%) perspective(900px) rotateY(90deg); }
   #photoOverlay.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+  #photoOverlay.spin.show { transform:translate(-50%,-50%) rotate(0deg) scale(1); } #photoOverlay.flip.show { transform:translate(-50%,-50%) perspective(900px) rotateY(0deg); }
   #photoOverlay img { width:100%; display:block; max-height:60vh; object-fit:contain; background:#111; } #photoOverlay div { font-size:12px; padding:4px 8px; }
   #mapwrap .maplibregl-ctrl-bottom-right, #mapwrap .mapboxgl-ctrl-bottom-right { display:none; }  .vInfo { padding:16px 20px 6px; display:flex; gap:12px; align-items:center; }
   .vInfo .avatar { width:40px; height:40px; border-radius:10px; overflow:hidden; display:grid; place-items:center; flex:none; } .vInfo .avatar img { width:40px; height:40px; display:block; }
@@ -353,7 +361,8 @@
 <body data-tab="trips">
 <header>
   <button id="hdBack" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>트립</button>
-  <h1><img src="icon.svg" alt="MyFootPrint" title="MyFootPrint" width="28" height="28"><span id="pageTitle">트립</span></h1>
+  <h1><span id="pageIcon" aria-hidden="true"></span><span id="pageTitle">트립</span></h1>
+  <div id="brand" aria-label="MyFootPrint"><img src="icon.svg" alt="" width="26" height="26"><span>MyFootPrint</span></div>
   <span class="grow"></span>
   <span id="netBadge" class="badge"></span>
   <button id="hdAdd" type="button" title="새 트립" aria-label="새 트립(GPX 가져오기)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>

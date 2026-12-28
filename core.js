@@ -212,8 +212,8 @@
 
   // ---------- 영상 옵션 ----------
   Core.VIDEO_SPEEDS = { slow: 9, normal: 6, fast: 3.5 };       // 1 km를 이동하는 영상 시간(초)
-  Core.VIDEO_PHOTO_SECS = [2, 3, 5];
-  Core.VIDEO_PHOTO_STYLES = ['pop', 'fade', 'slide'];
+  Core.VIDEO_PHOTO_SECS = [1, 2, 3, 4, 5];
+  Core.VIDEO_PHOTO_STYLES = ['pop', 'fade', 'slide', 'zoom', 'drop', 'rise', 'spin', 'flip'];
   Core.VIDEO_HEIGHTS = { low: 0.6, normal: 0, high: -0.7 };    // 지도 확대 가감(작을수록 높이서)
   Core.videoOptions = function (o = {}) {
     return {
