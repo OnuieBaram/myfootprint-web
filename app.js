@@ -340,14 +340,14 @@ async function renderTrips() {
   for (const t of found) { const y = yearOf(t); let g = groups.find(x => x.y === y); if (!g) groups.push(g = { y, list: [], km: 0, min: 0, gain: 0, ph: 0 }); g.list.push(t); g.km += t.distanceM || 0; g.min += t.durationMin || 0; g.gain += t.gain || 0; g.ph += (t.photos || []).length; }
   groups.sort((a, b) => b.y - a.y); groups.forEach(g => g.list.sort((a, b) => startOf(b) - startOf(a)));
   if (!groups.some(g => g.y === +TRIP_Y)) TRIP_Y = groups.length ? String(groups[0].y) : '';
-  const yCard = g => `<div class="ycard" data-y="${g.y}"><div class="yTop"><b>${g.y}년</b></div>
-      <dl class="nums"><div><dt>${statIc('trips', '트립 개수')}</dt><dd>${g.list.length}개</dd></div><div><dt>${statIc('dist', '총 거리')}</dt><dd>${fmtKm(g.km)}</dd></div><div><dt>${statIc('time', '총 시간')}</dt><dd>${fmtDur(g.min)}</dd></div><div><dt>${statIc('alt', '총 상승 고도')}</dt><dd>${Math.round(g.gain)} m</dd></div><div><dt>${statIc('photo', '사진 수')}</dt><dd>${g.ph}장</dd></div></dl></div>`;
+  const yCard = g => `<div class="ycard" data-y="${g.y}"><div class="yTop"><span class="yl">${statIc('trips', '트립 개수')}<b>${g.list.length}개</b></span><b class="yy">${g.y}년</b><span class="yr">${statIc('photo', '사진 수')}<b>${g.ph}장</b></span></div>
+      <dl class="nums"><div><dt>${statIc('dist', '총 거리')}</dt><dd>${fmtKm(g.km)}</dd></div><div><dt>${statIc('time', '총 시간')}</dt><dd>${fmtDur(g.min)}</dd></div><div><dt>${statIc('alt', '총 상승 고도')}</dt><dd>${Math.round(g.gain)} m</dd></div></dl></div>`;
   $('#trips').innerHTML = `<div class="tripBar"><div class="findRow">
       <label class="searchBox">${SEARCH_SVG}<input id="tripQ" type="text" placeholder="제목 검색" aria-label="제목 검색" value="${esc(TRIP_Q)}" autocomplete="off"><button class="icon clr" id="tripQx" title="지우기" aria-label="지우기"${TRIP_Q ? '' : ' hidden'}>${CLEAR_SVG}</button></label></div>
       <div class="seg" role="group" aria-label="보기"><button class="${card ? 'on' : ''}" aria-pressed="${card}" data-view="card">트랙 보기</button><button class="${card ? '' : 'on'}" aria-pressed="${!card}" data-view="list">목록 보기</button></div></div>` +
     (!all ? '<p class="hint" style="margin-top:14px">저장된 트립이 없습니다. 오른쪽 위 ＋를 눌러 GPX 파일로 트립을 만드세요.</p>'
       : !found.length ? '<p class="hint" style="margin-top:14px">조건에 맞는 트립이 없습니다.</p>'
-      : `<div class="yearNav"><div class="yearPager" id="yearPager" tabindex="0" aria-label="년도">${groups.map(yCard).join('')}</div></div><div id="tripList"></div>`);
+      : `<div class="yearNav"><div class="yearPager${groups.length === 1 ? ' one' : ''}" id="yearPager" tabindex="0" aria-label="년도">${groups.map(yCard).join('')}</div></div><div id="tripList"></div>`);
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { TRIP_VIEW = b.dataset.view; try { localStorage.setItem('tripView', TRIP_VIEW); } catch { } renderTrips(); });
   const q = $('#tripQ'); q.oninput = () => { TRIP_Q = q.value; clearTimeout(renderTrips._q); renderTrips._q = setTimeout(async () => { await renderTrips(); const n = $('#tripQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
   $('#tripQx').onclick = e => { e.preventDefault(); TRIP_Q = ''; renderTrips(); };
@@ -392,7 +392,7 @@ async function renderTrips() {
   if (pg) {
     const cards = [...pg.children], step = () => cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : pg.clientWidth, cur = () => Math.max(0, Math.min(cards.length - 1, Math.round(pg.scrollLeft / Math.max(1, step()))));
     const go = k => pg.scrollTo({ left: Math.max(0, Math.min(cards.length - 1, k)) * step(), behavior: 'smooth' });
-    const fx = () => { const st = step(), pos = pg.scrollLeft / Math.max(1, st); cards.forEach((c, i) => { const d = Math.min(1, Math.abs(i - pos)); c.style.transform = `scale(${1 - 0.07 * d})`; c.style.opacity = String(1 - 0.35 * d); }); };
+    const fx = () => { const st = step(), pos = pg.scrollLeft / Math.max(1, st); cards.forEach((c, i) => { const d = Math.min(1, Math.abs(i - pos)); c.style.transform = `scale(${1 - 0.07 * d})`; c.style.opacity = String(1 - 0.35 * d); c.classList.toggle('sel', d < 0.5); }); };
     let t0 = 0; // 가운데에 온 카드의 년도로 아래 목록을 바꾼다(넘기는 동안은 잠깐 기다림)
     const sync = () => { const y = groups[cur()].y; if (y !== +TRIP_Y) { TRIP_Y = String(y); renderList(); } };
     pg.addEventListener('scroll', () => { fx(); clearTimeout(t0); t0 = setTimeout(sync, 140); }, { passive: true });
@@ -405,9 +405,34 @@ async function renderTrips() {
     winOn('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0, k0 = Math.round(l0 / step()); x0 = null; go(dx < -30 ? k0 + 1 : dx > 30 ? k0 - 1 : k0); setTimeout(() => { pg.style.scrollSnapType = ''; }, 450); });
     // 옆 카드를 누르면 가운데로 가져온다
     pg.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; return; } const c = e.target.closest('.ycard'), i = cards.indexOf(c); if (c && i !== cur()) go(i); });
+    rubberBand(pg.parentElement, 'x', pg);
     renderList();
   }
 }
+/**
+ * 끝에서 더 밀면 고무줄처럼 늘었다가 튕겨 돌아오는 효과(손가락 터치만). 아이폰은 브라우저가 이미 하므로 건너뛴다.
+ * 세로: 페이지 맨 위/아래, 가로: 년도 카드 맨 왼쪽/오른쪽. host = 움직일 요소, scroller = 끝을 재는 요소(null이면 페이지)
+ */
+function rubberBand(host, axis, scroller) {
+  if (!host || host._rb || /iPhone|iPad|iPod/.test(navigator.userAgent)) return; host._rb = true;
+  let p0 = null, off = 0, locked = false;
+  const pos = () => axis === 'y' ? { v: scroller ? scroller.scrollTop : window.scrollY, max: scroller ? scroller.scrollHeight - scroller.clientHeight : document.documentElement.scrollHeight - innerHeight }
+    : { v: scroller.scrollLeft, max: scroller.scrollWidth - scroller.clientWidth };
+  const put = (v, anim) => { host.style.transition = anim ? 'transform .38s cubic-bezier(.2,.9,.3,1.25)' : 'none'; host.style.transform = v ? (axis === 'y' ? `translateY(${v}px)` : `translateX(${v}px)`) : ''; };
+  host.addEventListener('touchstart', e => { if (e.touches.length !== 1 || document.body.dataset.tab === 'replay') { p0 = null; return; } p0 = axis === 'y' ? e.touches[0].clientY : e.touches[0].clientX; off = 0; locked = false; }, { passive: true });
+  host.addEventListener('touchmove', e => {
+    if (p0 == null) return; const d = (axis === 'y' ? e.touches[0].clientY : e.touches[0].clientX) - p0, { v, max } = pos();
+    const atStart = v <= 0 && d > 0, atEnd = v >= max - 1 && d < 0;
+    if (!locked && !(atStart || atEnd)) return; // 끝이 아니면 보통 스크롤
+    if (!locked) { locked = true; p0 += d; return; } // 끝에 닿은 뒤부터 센다
+    const k = (axis === 'y' ? e.touches[0].clientY : e.touches[0].clientX) - p0; off = Math.sign(k) * Math.min(90, Math.abs(k) * 0.4);
+    if ((off > 0 && v > 0) || (off < 0 && v < max - 1)) { off = 0; locked = false; put(0, false); return; }
+    put(off, false); if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const end = () => { if (p0 != null && off) put(0, true); p0 = null; off = 0; locked = false; };
+  host.addEventListener('touchend', end, { passive: true }); host.addEventListener('touchcancel', end, { passive: true });
+}
+document.addEventListener('DOMContentLoaded', () => rubberBand(document.querySelector('main'), 'y', null)); // 모든 페이지 위아래 끝
 // 트립 제목 바꾸기: 빈 제목·같은 제목은 저장하지 않는다. 다른 이메일의 트립은 바꾸지 않는다
 async function renameTrip(id) {
   const t = await DB.get('trips', id), me = License.user(); if (!t || (me && t.owner && t.owner !== me)) return;
