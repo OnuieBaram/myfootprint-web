@@ -145,7 +145,7 @@ const HELP = {
   labels: ['지도 글자', () => '<p>"지명만"은 건물·가게·길 이름을 숨기고 산·마을 이름만 보여 줍니다.</p>'],
   season: ['계절 분위기', () => '<p>위성 지도의 색감만 바꿉니다. 실제 그 계절의 사진은 아닙니다.</p>'],
   key: ['Mapbox 키', () => '<p>mapbox.com에서 무료로 받은 공개 토큰(pk.…)을 넣으면 Mapbox 3D 지도로 재생합니다. 넣지 않아도 모든 기본 기능을 쓸 수 있습니다.</p><p>키는 이 브라우저에 암호화(AES-GCM, 추출 불가 키)해 저장하고, 개발자는 수집하지 않습니다. 앱 기본 지도 키는 정해진 날까지만 임시로 제공합니다.</p><p>지도 사용에 따른 요금과 한도는 키 소유자 본인에게 부과됩니다. 내 키 3D 화면을 영상으로 만들 때 지도 화면의 녹화·공유가 Mapbox 약관에 맞는지는 키 소유자가 확인해야 합니다.</p>'],
-  keyless: ['키 없이 3D 지도', () => '<p>기본은 켜져 있습니다. 켜 두면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
+  keyless: ['키 없이 3D 지도', () => '<p>기본은 켜져 있습니다. 켜 두면 이 브라우저가 외부 무료 공개 서비스에 직접 접속합니다: 지도 라이브러리(unpkg.com), 위성영상(tiles.maps.eox.at), 지도 타일(tiles.openfreemap.org), 기록 화면의 평면 지도(tile.openstreetmap.org), 고도 타일(s3.amazonaws.com).</p><p>이 서버들에는 사용자의 IP와 보고 있는 지도 영역이 전달될 수 있고, 트립 파일·사진은 전송되지 않습니다. 끄면 기본 2.5D로만 동작하며 외부 요청이 없습니다.</p><p>위성영상 Sentinel-2 cloudless by EOX(CC BY-NC-SA 4.0, 비상업용) · 지도 데이터 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap · 지형 Mapzen/AWS Terrain Tiles.</p><p>무료 서비스라 응답 속도·가용성을 보장하지 않으며, 실패하면 자동으로 2.5D로 바뀝니다. 내 Mapbox 키가 유효하면 키 쪽이 우선합니다.</p>'],
   audio: ['배경 음악', () => '<p>이 앱은 음악을 제공하지 않습니다. 선택한 음악의 사용·공유에 대한 저작권 책임은 사용자에게 있습니다.</p><p>재생 화면 설정(⚙)에서 음악의 어느 구간을 쓸지 고를 수 있습니다.</p>'],
   backup: ['백업 파일', () => '<p>내 트립과 사진을 파일 하나(zip)로 저장합니다. 브라우저 데이터를 지우거나 다른 PC·폰으로 옮길 때 "백업 불러오기"로 되살릴 수 있고, 앱에서 만든 백업도 불러올 수 있습니다.</p><p>파일은 이 기기에만 저장되고 밖으로 보내지 않습니다. 이미 있는 트립(이름과 시작 시각이 같음)은 건너뜁니다.</p>'],
   autosave: ['자동 백업', () => '<p>폴더를 한 번 고르면 트립을 저장하거나 고칠 때마다 그 폴더의 MyFootPrint 폴더에 아이디별·트립별로 자동 저장합니다(경로 GPX, 트립 정보, 재생용으로 줄인 사진). 앱과 같은 구조라 폰의 Documents/MyFootPrint 폴더를 PC로 옮겨 와 골라도 됩니다.</p><p>사진은 사진이 아닌 파일로 저장하고, 지도 키는 비밀번호로 암호화합니다.</p><p>브라우저를 다시 열면 같은 아이디로 로그인할 때 그 폴더를 계속 사용할지 묻습니다. 브라우저 데이터를 지운 뒤에는 "폴더 고르기"로 그 폴더를 고르면 되살아납니다.</p>'],
@@ -448,22 +448,21 @@ const WebRec = {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); const g = cv.getContext('2d'); g.scale(dpr, dpr);
     const z = c ? 16 : (w > 520 ? 2 : 1), wx = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z, wy = (lat, z) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
     const clat = c ? c.lat : 20, clon = c ? c.lon : 0, cx = wx(clon, z), cy = wy(clat, z), left = cx - w / 2, top = cy - h / 2, n = 2 ** z;
-    g.fillStyle = c ? '#2f3b2f' : '#1d3b57'; g.fillRect(0, 0, w, h); g.filter = 'brightness(1.12) saturate(1.1)';
+    g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, w, h); // 위성이 아니라 평면 일반 지도
     let loaded = 0;
     for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
       if (ty < 0 || ty >= n) continue;
-      const url = `https://${SAT_PATH}${z}/${ty}/${((tx % n) + n) % n}.jpg`; let im = this.tiles.get(url);
+      const url = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`; let im = this.tiles.get(url);
       if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { this._mapForce = true; this.drawMap(); }; im.src = url; this.tiles.set(url, im); if (this.tiles.size > 120) this.tiles.delete(this.tiles.keys().next().value); }
       if (im.complete && im.naturalWidth) { g.drawImage(im, tx * 256 - left, ty * 256 - top, 256, 256); loaded++; }
     }
-    g.filter = 'none';
-    if (!loaded) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.fillText(c ? '지도를 불러오는 중…(오프라인이면 점만 표시)' : '지도를 불러오는 중…', w / 2, h - 16); }
+    if (!loaded) { g.fillStyle = 'rgba(0,0,0,.55)'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.fillText(c ? '지도를 불러오는 중…(오프라인이면 점만 표시)' : '지도를 불러오는 중…', w / 2, h - 16); }
     if (c) {
       const mpp = 156543.03 * Math.cos(c.lat * Math.PI / 180) / 2 ** z, r = Math.min(Math.max(c.acc / mpp, 0), Math.min(w, h) / 2);
       if (r > 8) { g.fillStyle = 'rgba(255,60,48,.16)'; g.strokeStyle = 'rgba(255,60,48,.5)'; g.lineWidth = 1; g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill(); g.stroke(); }
       g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, h / 2, 9, 0, 7); g.fill(); g.fillStyle = '#ff3b30'; g.beginPath(); g.arc(w / 2, h / 2, 6, 0, 7); g.fill();
-    } else { g.fillStyle = 'rgba(255,255,255,.9)'; g.font = '600 12px sans-serif'; g.textAlign = 'left'; g.shadowColor = '#000'; g.shadowBlur = 3; g.fillText('현재 위치를 아직 받지 못했습니다 · 전 세계 지도', 10, 20); g.shadowBlur = 0; }
-    g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '10px sans-serif'; g.textAlign = 'right'; g.shadowColor = '#000'; g.shadowBlur = 2; g.fillText('Sentinel-2 cloudless by EOX', w - 6, h - 6); g.shadowBlur = 0;
+    } else { g.fillStyle = 'rgba(0,0,0,.7)'; g.font = '600 12px sans-serif'; g.textAlign = 'left'; g.fillText('현재 위치를 아직 받지 못했습니다 · 전 세계 지도', 10, 20); }
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.font = '10px sans-serif'; g.textAlign = 'right'; g.fillText('© OpenStreetMap contributors', w - 6, h - 6);
   },
   checkPos() {
     if (this.watch != null || this.posBusy) return;
@@ -482,7 +481,7 @@ const WebRec = {
     box.innerHTML = `${on || s ? '' : `<div class="gr"><div class="sRow"><span class="tx">활동유형</span>${moveBtnHtml('wrType', this.pickType)}</div></div>`}
       <div class="recClock"><strong id="wrClock">${clock(span())}</strong><span class="${on ? 'on' : ''}">${on ? '기록 중' : s ? '기록 멈춤' : '기록 전'}</span></div>
       <dl class="gr nums recNums"><div><dt>거리</dt><dd>${km}<small>km</small></dd></div><div><dt>고도</dt><dd>${last && last.ele != null ? Math.round(last.ele) + '<small>m</small>' : '–'}</dd></div><div><dt>위치</dt><dd>${pts.length}<small>개</small></dd></div></dl>
-      <canvas id="wrMap" aria-label="현재 위치 지도" style="display:block;width:100%;height:220px;margin-top:14px;border-radius:14px;background:#1d3b57"></canvas>
+      <canvas id="wrMap" aria-label="현재 위치 지도" style="display:block;width:100%;height:220px;margin-top:14px;border-radius:14px;background:#e8e6e0"></canvas>
       <div class="gr" style="margin-top:10px"><button class="sRow" id="wrPos" type="button">${ic('pin')}${this.posHtml()}</button></div>
       ${on ? '<button class="recBtn stop" id="wrStop" type="button" aria-label="기록 멈춤"><i></i></button><p class="hint" style="text-align:center">이 화면을 켜 둔 채로 두세요. 화면을 끄거나 다른 앱으로 가면 그동안은 기록되지 않습니다.</p>'
       : s ? `<div class="gr" style="margin-top:14px"><label class="sRow"><span class="vl">이름</span><input type="text" id="wrName" placeholder="비우면 날짜로"></label></div>
