@@ -898,7 +898,7 @@ const Replay = {
         <div id="endCard"><h2>${esc(t.name)}</h2><div class="d">${fmtDay(t.points[0].t)} · ${this.moveLabel()}</div>
           <div class="sum"><div><span>거리</span>${fmtKm(t.distanceM)}</div><div><span>시간</span>${fmtDur(t.durationMin)}</div><div><span>누적 상승</span>${gain} m</div><div><span>사진</span>${t.photos.length}장</div></div></div>
         <div id="photoOverlay"><img><div></div></div>
-        <div class="mapTop"><button id="mapBack" class="ovBtn" type="button" title="트립 목록" aria-label="트립 목록으로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="grow"></span>
+        <div class="mapTop"><span class="grow"></span>
           <button id="fsBtn" class="ovBtn" type="button" title="전체화면 (Esc로 나가기)" aria-label="전체화면">${FS_SVG}</button><button id="gearBtn" class="ovBtn" type="button" title="재생 설정" aria-label="재생 설정">${GEAR_SVG}</button></div>
         <div id="setPanel">${this.panelHtml(res, reasonText)}</div>
       </div>
@@ -934,7 +934,6 @@ const Replay = {
     // 재생 화면 아래 '동영상 만들기' 칸으로 내려간다(앱에서는 재생 화면이 화면을 꽉 채워 이 버튼으로 찾아간다)
     const goto = sel => { const ex = $(sel); if (document.fullscreenElement || $('#stage').classList.contains('fsFake')) $('#fsBtn').click(); ex.scrollIntoView({ behavior: 'smooth', block: 'start' }); ex.classList.add('flash'); setTimeout(() => ex.classList.remove('flash'), 1200); };
     $('#vidBtn').onclick = $('#shareBtn').onclick = () => goto('.exports'); $('#phBtn').onclick = () => goto('#phEdit');
-    $('#mapBack').onclick = () => goTab('trips');
     $('#spdBtn').onclick = () => sheetPop('재생 속도', [0.25, 0.5, 0.75, 1, 2, 4, 8].map(v => [v + '배', () => { const o = $('#oSpeed'); o.value = v; o.dispatchEvent(new Event('change')); }, v === this.speed ? 'on' : '']));
     $('#shPkg').onclick = () => this.exportPackage(false); $('#shDir').onclick = () => this.exportPackage(true); $('#shGpx').onclick = () => this.download(new Blob([Core.writeGpx(this.trip.name, this.trip.points)], { type: 'application/gpx+xml' }), this.safe() + '.gpx');
     await this.setupMap(res); if (this.res !== res) return; // 지도 실패로 다시 그려진 경우
@@ -1039,8 +1038,8 @@ const Replay = {
         map.setTerrain({ source: 'dem', exaggeration: 1.3 });
         applyLabels(map);
         map.addSource('r', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } });
-        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 옅은 흰 선(노란 선은 지나온 길만)
-        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.6)', 'line-width': 2.5 } });
+        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 회색 선(노란 선은 지나온 길만)
+        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#aab0b6', 'line-width': 3.5 } });
         map.addLayer({ id: 'r-casing', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': 5 } });
         map.addLayer({ id: 'r', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd200', 'line-width': 3 } });
         this.marker && this.marker.install();
@@ -1080,8 +1079,8 @@ const Replay = {
         map.setTerrain({ source: 'dem', exaggeration: sat ? 1.5 : 1.3 });
         applyLabels(map);
         map.addSource('r', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } });
-        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 옅은 흰 선(노란 선은 지나온 길만)
-        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(255,255,255,.6)', 'line-width': 2.5 } });
+        map.addSource('rall', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: c } } }); // 아직 안 간 길: 회색 선(노란 선은 지나온 길만)
+        map.addLayer({ id: 'rall', type: 'line', source: 'rall', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#aab0b6', 'line-width': 3.5 } });
         map.addLayer({ id: 'r-casing', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': 'rgba(0,0,0,.45)', 'line-width': 5 } });
         map.addLayer({ id: 'r', type: 'line', source: 'r', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd200', 'line-width': 3 } });
         this.marker && this.marker.install();
@@ -1639,7 +1638,12 @@ const Replay = {
     src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: upto == null ? c : [...c.slice(0, upto + 1), tip] } });
   },
   /** 재생 중 노란 선은 지나온 길만(안 간 길은 옅은 흰 선) */
-  syncPassed(at, p) { const n = this.trip.points.length, i = Math.floor(Math.min(1, Math.max(0, p)) * (n - 1)); if (i === this._ri || !this.map3d || !this.map3d.getSource('r')) return; this._ri = i; this.setRoute(i, [at.lon, at.lat]); },
+  syncPassed(at, p) {
+    if (!this.map3d || !this.map3d.getSource('r')) return;
+    // 마커 위치(거리 기준)와 같은 기준으로 지나온 점까지만 그린다(점 번호 비율로 하면 점이 촘촘한 구간에서 노란 선이 마커 앞서 나간다)
+    const now = performance.now(); if (this.playing && at.i === this._ri && now - (this._riT || 0) < 80) return;
+    this._ri = at.i; this._riT = now; this.setRoute(at.i, [at.lon, at.lat]);
+  },
   restoreRoute() { if (this.map3d && this.map3d.getTerrain()) this.map3d.setTerrain({ source: 'dem', exaggeration: this.res && this.res.kind === 'KEYLESS_3D' && Settings.mapLook === 'sat' ? 1.5 : 1.3 }); if (this.map3d && this.map3d.getLayer('r-casing')) { this.map3d.setPaintProperty('r', 'line-width', 3); this.map3d.setPaintProperty('r-casing', 'line-width', 5); } this.setRoute(null); this.showMarkerLayers(true); this._lastView = null; this.camBearing = this.camCenter = null; this.paint(); },
 
   showMarkerLayers(on) { const m = this.map3d; for (const id of ['cur-halo', 'cur-dot']) if (m && m.getLayer(id)) m.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); },
