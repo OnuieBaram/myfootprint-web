@@ -382,13 +382,15 @@ async function renderTrips() {
   $('#tripQx').onclick = e => { e.preventDefault(); TRIP_Q = ''; renderTrips(); };
   renderTrips._ac && renderTrips._ac.abort(); const ac = renderTrips._ac = new AbortController(), winOn = (ev, fn) => window.addEventListener(ev, fn, { signal: ac.signal });
   /** 고른 년도의 트립을 아래에 그린다 */
+  // 트립명 오른쪽에 지난 나라의 국기(기기 안에서 좌표로 판별)
+  const nameHtml = t => { let f = []; try { f = Geo.flagsOf(t); } catch (e) { /* 국기는 없어도 됨 */ } return `<span class="tn">${esc(t.name)}</span>${f.length ? `<span class="flags" aria-label="국가: ${f.map(x => x.cc).join(', ')}" title="${f.map(x => x.cc).join(', ')}">${f.map(x => x.e).join('')}</span>` : ''}`; };
   let list = [];
   const renderList = () => {
     const g = groups.find(x => x.y === +TRIP_Y), box = $('#tripList'); if (!g || !box) return; list = g.list;
     coverUrls.forEach(u => URL.revokeObjectURL(u)); coverUrls = [];
-    box.innerHTML = card ? `<div class="cardList">${list.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${esc(t.name)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
+    box.innerHTML = card ? `<div class="cardList">${list.map(t => `<div class="tcard">${cover(t)}<div class="tHead"><div class="tMain" data-play="${t.id}" title="재생"><div class="tName">${nameHtml(t)}</div><div class="tDate">${dateLine(t)}</div></div>${acts(t)}</div>
         <dl class="nums" data-play="${t.id}"><div><dt>${statIc('dist', '거리')}</dt><dd>${fmtKm(t.distanceM)}</dd></div><div><dt>${statIc('time', '시간')}</dt><dd>${fmtDur(t.durationMin)}</dd></div><div><dt>${statIc('alt', '상승 고도')}</dt><dd>${Math.round(t.gain)} m</dd></div></dl></div>`).join('')}</div>`
-      : `<div class="tlist">${list.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${esc(t.name)}</div><div class="tDate">${listDate(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`;
+      : `<div class="tlist">${list.map(t => `<div class="trow"><div class="tMain" data-play="${t.id}"><div class="tName">${nameHtml(t)}</div><div class="tDate">${listDate(t)}</div><div class="tStats">${stats(t)}</div></div><div class="tAct">${acts(t)}</div></div>`).join('')}</div>`;
   // 표지 첫 장: 먼저 경로 그림을 그려 두고, 위성 지도를 45도로 본 그림이 준비되면 바꾼다(오프라인이면 경로 그림 그대로)
   list.forEach(t => { const c = document.querySelector(`[data-cv="${t.id}"]`); if (c && t.points && t.points.length > 1) { const [w, h] = fitCanvas(c, devicePixelRatio || 1); draw25D(c.getContext('2d'), w, h, t, 0, null);
     obliqueCover(t, w / h).then(img => { if (!img || !c.isConnected) return; const g = c.getContext('2d'), s = Math.max(w / img.width, h / img.height); g.clearRect(0, 0, w, h); g.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s); }); } });

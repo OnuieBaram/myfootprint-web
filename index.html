@@ -179,7 +179,11 @@
   #trips .trow { display:flex; align-items:center; gap:10px; padding:10px 6px 10px 16px; border-top:1px solid var(--line); }
   #trips .trow:first-child { border-top:0; }
   #trips .trow .tMain { flex:1; min-width:0; }
-  #trips .trow .tName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #trips .trow .tName { font-weight:600; }
+  /* 트립명 + 국기: 이름이 길면 이름만 줄이고 국기는 남긴다 */
+  .tName { display:flex; align-items:baseline; gap:6px; min-width:0; } .tName .tn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .tName .flags { flex:none; font-size:.78em; line-height:1; letter-spacing:1px; font-family:"Twemoji Country Flags","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; }
+  @font-face { font-family:"Twemoji Country Flags"; unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E007F; src:url("flags.woff2") format("woff2"); font-display:swap; }
   #trips .trow .tDate, #trips .trow .tStats { font-size:13px; color:var(--muted); }
   #trips .tDate { display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px; } #trips .tDate .tyI, #trips .tDate .phI { display:inline-flex; align-items:center; gap:3px; } #trips .tDate img.mvI { width:18px; height:18px; opacity:.8; } #trips .tDate small { font-size:12px; } #trips .tDate .phI .sti svg { width:16px; height:16px; }
   #trips .trow .tStats { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:2px; } #trips .trow .tStats span { display:inline-flex; align-items:center; gap:4px; color:var(--fg); font-weight:600; } #trips .trow .tStats .sti { color:var(--muted); } #trips .trow .tStats .sti svg { width:16px; height:16px; }
@@ -398,11 +402,12 @@
   <section id="replay"></section>
   <section id="settings"></section>
 </main>
-<footer id="credit"><b>Made by OnuieBaram</b> · Ver <span id="appVer">1.22</span><br>이 프로그램은 허락 없이 배포할 수 없습니다.<br><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></footer>
+<footer id="credit"><b>Made by OnuieBaram</b> · Ver <span id="appVer">1.22</span><br>이 프로그램은 허락 없이 배포할 수 없습니다.<br><span style="font-size:11px">국기 그림: <a href="https://github.com/twitter/twemoji" target="_blank" rel="noopener">Twemoji</a>(CC-BY 4.0) · 국가 경계: Natural Earth</span><br><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></footer>
 <div id="toast"></div>
 <script src="sample-data.js"></script>
 <script src="sample-routes.js"></script>
 <script src="core.js"></script>
+<script src="geo-data.js"></script><script src="geo.js"></script><!-- 좌표 → 국가(트립 목록 국기) -->
 <script src="mapbox-builtin.js"></script><!-- 앱 기본 지도 키(빌드가 만듦, 없으면 없는 대로) -->
 <script src="ios-ui.js"></script>
 <script src="license.js"></script>
