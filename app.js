@@ -417,7 +417,7 @@ async function renderTrips() {
   });
   box.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => { await Replay.open(+b.dataset.play); showTab('replay'); });
   box.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = +b.dataset.more, t = list.find(x => x.id === id); sheetPop(t.name, [
-    ['수정', () => editTrip(id)], ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!await IosUI.confirm('이 트립을 삭제할까요?', { ok: '삭제', danger: true })) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
+    ['공유', () => shareTrip(id)], ['수정', () => editTrip(id)], ['제목 바꾸기', () => renameTrip(id)], ['삭제', async () => { if (!await IosUI.confirm('이 트립을 삭제할까요?', { ok: '삭제', danger: true })) return; await DB.del('trips', id); renderTrips(); }, 'red']]); });
   };
   const pg = $('#yearPager');
   if (pg) {
@@ -685,6 +685,66 @@ function renderImport(report) {
  * 저장된 트립에는 GPX 파일이 남아 있지 않으므로, 이어 붙인 구간(segs)마다 한 줄("구간 1…")로 되살린다.
  * 줄마다 끄기·순서 바꾸기·활동유형·빼기가 되고, GPX 파일·사진을 더 넣을 수 있다.
  */
+// ---------- 트립 공유: 내용(경로 GPX / 사진 zip / 경로+사진) → 보낼 곳(카카오톡·문자·클라우드·폴더·다른 앱) ----------
+const APP_LINKS = { web: 'https://onuiebaram.github.io/myfootprint-web/', play: 'https://play.google.com/store/apps/details?id=com.myfootprint.app' };
+const safeTripName = n => String(n || '').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_|_$/g, '') || 'trip';
+/** 문자·카카오톡에 같이 보낼 글: 트립 요약 + 앱 링크 */
+function shareText(t) {
+  let flags = ''; try { flags = Geo.flagsOf(t).map(x => x.e).join(''); } catch (e) { /* 국기는 없어도 됨 */ }
+  return `${t.name}${flags ? ' ' + flags : ''}\n${fmtDay(t.points[0].t)} · ${fmtKm(t.distanceM)} · 상승 ${Math.round(t.gain)} m · ${fmtDur(t.durationMin)}${t.photos.length ? ` · 사진 ${t.photos.length}장` : ''}\n\nMyFootPrint로 열기\n웹: ${APP_LINKS.web}\n안드로이드: ${APP_LINKS.play}`;
+}
+/** 내용에 맞는 파일을 만든다. gpx = 경로 파일(문자에는 이것만 붙일 수 있다), main = 보낼 파일 */
+async function buildShareFiles(t, what) {
+  const enc = new TextEncoder(), base = safeTripName(t.name), gpxText = Core.writeGpx(t.name, t.points);
+  const gpx = new File([gpxText], base + '.gpx', { type: 'application/gpx+xml' });
+  if (what === 'gpx') return { main: gpx, gpx };
+  const used = new Set(), uniq = n => { let k = n, i = 1; while (used.has(k)) k = `${i++}_${n}`; used.add(k); return k; };
+  const photos = []; for (const p of t.photos) photos.push({ name: 'photos/' + uniq(p.name), data: new Uint8Array(await p.blob.arrayBuffer()), p });
+  if (what === 'photos') return { main: new File([Core.zipStore(photos.map(x => ({ name: x.name, data: x.data })))], base + '_photos.zip', { type: 'application/zip' }), gpx: null };
+  // 경로+사진 = MyFootPrint에서 다시 불러올 수 있는 패키지(trip.gpx + photos.csv + photos/)
+  const files = [{ name: 'trip.gpx', data: enc.encode(gpxText) }, { name: 'photos.csv', data: enc.encode(t.photos.map((p, i) => `${p.t},${p.lat},${p.lon},${photos[i].name.slice(7)}`).join('\n')) }, ...photos.map(x => ({ name: x.name, data: x.data }))];
+  return { main: new File([Core.zipStore(files)], base + '.trekpkg.zip', { type: 'application/zip' }), gpx };
+}
+async function shareTrip(id) {
+  const t = await DB.get('trips', id); if (!t) return;
+  const has = t.photos.length > 0;
+  const what = await new Promise(res => { const pick = w => () => res(w); // 바깥을 눌러 닫으면 이대로 끝(아무것도 안 함)
+    sheetPop('무엇을 공유할까요?', [['경로(GPX)만', pick('gpx')], ...(has ? [['사진(ZIP)만 · ' + t.photos.length + '장', pick('photos')], ['경로 + 사진', pick('both')]] : [])]);
+  });
+  if (!what) return;
+  toast('공유할 파일을 준비하는 중…', 60000);
+  let built; try { built = await buildShareFiles(t, what); } catch (e) { return toast('파일을 만들지 못했습니다.'); }
+  toast(`${built.main.name} (${(built.main.size / 1048576).toFixed(1)} MB) 준비됨`);
+  sheetPop('어디로 보낼까요?', [['카카오톡', () => shareDeliver(t, what, built, 'kakao')], ['문자 (글 + 링크 + GPX)', () => shareDeliver(t, what, built, 'sms')], ['클라우드 · 파일 앱', () => shareDeliver(t, what, built, 'cloud')],
+    ['폴더에 저장', () => shareDeliver(t, what, built, 'folder')], ['다른 앱', () => shareDeliver(t, what, built, 'other')]]);
+}
+async function shareDeliver(t, what, built, dest) {
+  const text = shareText(t);
+  const sys = async (files, txt) => {
+    if (!(navigator.canShare && navigator.share && navigator.canShare({ files }))) return false;
+    try { await navigator.share({ files, title: t.name, text: txt }); } catch (e) { if (e.name !== 'AbortError') return false; }
+    return true;
+  };
+  if (dest === 'folder') {
+    if (!window.showDirectoryPicker) { Replay.download(built.main, built.main.name); return toast('이 브라우저는 폴더 저장을 지원하지 않아 파일을 내려받았습니다.'); }
+    try { const dir = await showDirectoryPicker({ mode: 'readwrite' }), fh = await dir.getFileHandle(built.main.name, { create: true }), w = await fh.createWritable(); await w.write(built.main); await w.close(); toast('폴더에 저장했습니다.'); }
+    catch (e) { if (e.name !== 'AbortError') toast('폴더에 쓸 수 없습니다. 다시 선택하세요.'); }
+    return;
+  }
+  if (dest === 'sms') {
+    // 문자는 용량 제한(MMS) 때문에 경로 파일(GPX)만 붙인다. 사진 zip은 보내지 않는다
+    const files = built.gpx ? [built.gpx] : [];
+    if (files.length && await sys(files, text)) return toast(what === 'both' ? '문자에는 경로(GPX)만 붙였습니다. 사진은 카카오톡이나 클라우드로 보내세요.' : '공유 창을 열었습니다.');
+    const a = document.createElement('a'); a.href = 'sms:?&body=' + encodeURIComponent(text); document.body.appendChild(a); a.click(); a.remove();
+    if (files.length) { Replay.download(built.gpx, built.gpx.name); toast('문자 글과 링크를 열었습니다. 경로 파일은 내려받았으니 직접 첨부하세요.'); }
+    return;
+  }
+  // 카카오톡·클라우드·다른 앱: 브라우저의 공유 창(받는 앱은 거기서 고른다). 안 되는 브라우저는 내려받고 안내
+  if (await sys([built.main], dest === 'kakao' ? text : t.name)) return;
+  Replay.download(built.main, built.main.name);
+  toast(dest === 'kakao' ? '이 브라우저는 카카오톡으로 바로 공유할 수 없어 파일을 내려받았습니다. 카카오톡에서 직접 첨부하세요.' : '이 브라우저는 공유 창을 지원하지 않아 파일을 내려받았습니다.');
+}
+
 async function editTrip(id) {
   const t = await DB.get('trips', id), me = License.user(); if (!t || (me && t.owner && t.owner !== me)) return;
   const segs = t.segs && t.segs.length ? t.segs : [{ t: t.points[0].t, type: globalMove() }], parts = segs.map(() => []);
@@ -1598,11 +1658,12 @@ const Replay = {
     if (r && r.state === 'rendering') box.innerHTML = `<progress value="${r.progress}" max="1"></progress><div class="row"><span class="hint grow">영상 만드는 중… ${Math.round(r.progress * 100)}% · 끝날 때까지 이 창을 앞에 두세요</span><button class="sm" id="recCancel">취소</button></div>`;
     else if (r && r.state === 'done') box.innerHTML = `<p>영상을 만들었습니다. (${(r.blob.size / 1048576).toFixed(1)} MB, ${r.ext.toUpperCase()})</p>${r.audioNote ? `<p class="hint">${r.audioNote}</p>` : ''}<div class="row recBtns"><button class="primary sm" id="recSave">동영상 저장</button><button class="primary sm" id="recShare">SNS로 공유</button><button class="sm" id="recClose">닫기</button></div>${r.ext === 'webm' ? '<p class="hint">이 브라우저는 WEBM 형식으로만 만들 수 있어, 일부 SNS(인스타그램 등)는 올리지 못할 수 있습니다. 크롬·엣지 최신 버전은 MP4로 만듭니다.</p>' : ''}`;
     else if (r && r.state === 'failed') box.innerHTML = `<p>${esc(r.msg)}</p><button id="recClose">닫기</button>`;
-    else box.innerHTML = `<div class="row recBtns">${can3d ? '<button class="primary sm" id="rec3d">3D 동영상</button>' : ''}<button class="sm" id="recStart">2.5D 동영상</button></div>
+    else box.innerHTML = `<div class="row recBtns">${can3d ? '<button class="primary sm" id="rec3d">3D 동영상</button>' : ''}<button class="sm" id="recStart">2.5D 동영상</button><button class="sm" id="recShorts" title="세로 9:16 · 15초로 맞춰 바로 만듭니다">쇼츠 만들기</button></div>
       ${videoOptionsHtml()}
       ${can3d ? '<p class="hint">개인·가족 공유용(비상업)입니다. 지도 출처는 영상에 표시되지 않고 재생 설정(⚙) 패널에서 볼 수 있습니다.</p>' : ''}`;
     const on = (id, fn) => { const e = $(id); if (e) e.onclick = fn; };
     bindVideoOptions(this);
+    on('#recShorts', () => { Settings.video = Core.videoOptions({ ...Settings.video, orient: 'port', length: 15 }); syncVideoUi(); toast('쇼츠: 세로(9:16) · 15초로 만듭니다.'); this.startRecord(can3d); });
     on('#recStart', () => this.startRecord(false)); on('#rec3d', () => this.startRecord(true)); on('#recCancel', () => this.cancelRecord()); on('#recClose', () => { this.rec = null; this.renderRecBox(this.res); });
     on('#recSave', () => this.download(this.rec.blob, this.safe() + '.' + this.rec.ext)); on('#recShare', () => this.shareVideo());
   },
@@ -1680,7 +1741,7 @@ const Replay = {
   async encodeFrames(ctx, cvs, opt, images, r) {
     const config = await pickEncoderConfig(opt.fps);
     if (!config) return false;
-    await loadLib('Mp4Muxer', 'https://unpkg.com/mp4-muxer@5.2.1/build/mp4-muxer.js');
+    await loadLib('Mp4Muxer', 'mp4-muxer.js');
     // 음악은 먼저 영상 길이에 맞춰 만들어 둔다. 실패하면 무음으로 계속한다.
     let music = null, audioNote = '';
     const song = await Settings.audio();
@@ -1937,7 +1998,7 @@ function videoOptionsHtml() {
     ${sel('photoSec', '사진 보는 시간', PHOTO_SEC_OPTS)}
     ${sel('photoStyle', '사진 나타나기', PHOTO_STYLE_OPTS)}
     ${sel('height', '드론 높이', [['low', '낮게'], ['normal', '보통'], ['high', '높게']])}
-    ${sel('length', '영상 길이', [['auto', '자동 (속도에 맞춤)'], [30, '30초'], [60, '60초']])}
+    ${sel('length', '영상 길이', [['auto', '자동 (속도에 맞춤)'], [15, '15초 (쇼츠)'], [30, '30초'], [60, '60초']])}
   </div>
   <div class="row" style="margin-top:10px"><label class="btn">음악 고르기<input type="file" id="vMusic" accept="audio/*" hidden></label><span class="hint grow" id="vMusicName">음악 없음</span><button id="vMusicDel" hidden>음악 빼기</button></div><div id="vMusicRange"></div>
   <p class="hint">음악은 3D 영상에 들어갑니다. 2.5D 녹화에는 사진·드론 옵션이 적용되지 않습니다.</p>`;

@@ -193,7 +193,7 @@
   // ---------- 영상 구성: 시작 카드 → 이동(사진은 끼워 넣기) → 전체 경로 ----------
   /** sec초 시점에 무엇을 보여줄지. photoFracs는 사진이 찍힌 경로 진행률(0~1) 목록 */
   Core.videoFrame = function (sec, duration, photoFracs, photoSec = 3) {
-    const intro = 3, outro = 7, fr = photoFracs.map((f, i) => ({ f: Math.min(1, Math.max(0, f)), i })).sort((a, b) => a.f - b.f);
+    const intro = Math.min(3, duration * 0.12), outro = duration >= 30 ? 7 : duration * 0.2, /* 짧은 영상(15초 쇼츠)은 처음·끝 카드를 비율로 줄인다 */ fr = photoFracs.map((f, i) => ({ f: Math.min(1, Math.max(0, f)), i })).sort((a, b) => a.f - b.f);
     const each = fr.length ? Math.min(photoSec, duration * (photoSec > 3 ? 0.6 : 0.45) / fr.length) : 0, travel = duration - intro - outro - each * fr.length;
     if (sec < intro) return { phase: 'intro', p: 0, u: Math.max(0, sec) / intro };
     let s = sec - intro, done = 0;
@@ -219,7 +219,7 @@
   Core.VIDEO_HEIGHTS = { low: 0.6, normal: 0, high: -0.7 };    // 지도 확대 가감(작을수록 높이서)
   Core.videoOptions = function (o = {}) {
     return {
-      length: [30, 60].includes(+o.length) ? +o.length : 'auto',
+      length: [15, 30, 60].includes(+o.length) ? +o.length : 'auto', // 15초 = 쇼츠
       speed: o.speed in Core.VIDEO_SPEEDS ? o.speed : 'normal',
       photoSec: Core.VIDEO_PHOTO_SECS.includes(+o.photoSec) ? +o.photoSec : 3,
       photoStyle: Core.VIDEO_PHOTO_STYLES.includes(o.photoStyle) ? o.photoStyle : 'pop',
