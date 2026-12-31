@@ -87,8 +87,8 @@
   /* 트립 목록 위: 제목 검색 · 년도 / 트랙·목록 보기 */
   #trips .tripBar { display:flex; flex-direction:column; gap:10px; }
   #trips > * { max-width:640px; margin-left:auto; margin-right:auto; } /* 기록·설정과 같은 폭으로 가운데 정렬 */
-  .recBtns { flex-wrap:nowrap; }
-  .recBtns button { white-space:nowrap; }
+  .recBtns { flex-wrap:wrap; } /* 단추가 셋(3D·2.5D·쇼츠)이라 좁은 폰·큰 글씨에서는 다음 줄로 넘긴다(화면 밖으로 나가지 않게) */
+  .recBtns button { white-space:nowrap; flex:1 1 auto; }
   button.icon { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; background:transparent; color:var(--accent); }
   button.sm { min-height:36px; }
   /* 여럿 중 하나 고르기(앱 SmallToggle과 같은 모양) */
