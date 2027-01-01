@@ -255,7 +255,7 @@ function pickCoverPhotos(photos, n = 3) {
   return Array.from({ length: n }, (_, i) => s[Math.round(i * (s.length - 1) / (n - 1))]);
 }
 /** 화면에 보이는 버전(앱 build.gradle의 versionName과 같게) */
-const APP_VERSION = '1.24';
+const APP_VERSION = '1.25';
 /** 드론이 물러날 때 전체 경로 시점까지의 얼마만큼 물러나는가(1=끝까지, 0.35=35%)와 그때의 카메라 기울기(도). 재생 설정에서 바꾼다 */
 const wideShare = () => { const v = parseFloat(localStorage.getItem('wideShare')); return isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.35; };
 // ---------- 재생 기본값(전체 설정) ----------
